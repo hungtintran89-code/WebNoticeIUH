@@ -23,12 +23,14 @@ Theo dõi toàn bộ yêu cầu đang làm; bằng chứng chi tiết và hướ
 - [x] Nút Nhận/Dừng đồng bộ khi thao tác ở tab khác, giữ nguyên thông tin đang sửa.
 - [x] Xác minh một tiến trình Python mới khôi phục tài khoản mã hóa, mốc và hàng đợi, gửi tiếp một lần bằng Telegram giả lập.
 - [x] Cập nhật server đang dùng, kiểm tra IUH thật qua giao diện đã sửa: 22:29, đăng nhập mới, đọc được 1 hoạt động, không gửi Telegram.
-- [ ] Commit/push mốc này và xác nhận CI.
+- [x] Commit/push mốc này: `da08644`; [CI thành công](https://github.com/hungtintran89-code/WebNoticeIUH/actions/runs/52781342949).
 
 ## Cần thông tin / thao tác của anh
 
-- [ ] Điền Bot token do @BotFather cấp vào web hoặc TELEGRAM_BOT_TOKEN trong .env; không gửi token vào chat.
-- [ ] Tạo liên kết trên web, mở bot và bấm Start (cách anh đã chọn).
-- [ ] Xác minh tin thử gửi tới đúng Telegram thật; sau đó bật Nhận thông báo.
+- [x] Điền Bot token trên web; đã xác minh bot hợp lệ và tạo được liên kết Start (không lưu token hoặc mã Start vào tài liệu).
+- [x] Tạo liên kết trên web; anh đã mở bot và bấm Start. Tool nhận đúng chat cá nhân qua mã khớp.
+- [x] Telegram xác nhận gửi thành công tin liên kết và một thông báo bài mới ghi rõ KIỂM THỬ. Test dùng database tạm: mốc gửi 0, bài mới gửi 1, quét lại gửi 0.
+- [x] Anh chọn bật nhận ngay; đã bật theo dõi thật, tạo mốc 1 hoạt động hiện có, không gửi lại bài cũ.
+- [x] Lượt kiểm tra tự động lúc 22:37 thành công, không bấm kiểm tra thủ công; vẫn bật theo dõi, 1 hoạt động, 0 tin bài mới gửi/0 chờ.
 
-Chưa thể tự tạo liên kết tới bot thật khi token còn trống. Không coi các test Telegram giả lập là tin đã đến tài khoản của anh. Không chèn bài giả vào database thật để báo như một hoạt động IUH mới.
+Không coi các test Telegram giả lập là tin đã đến tài khoản của anh. Test gửi thật được ghi rõ trong PROGRESS.md, không chèn bài giả vào database thật để báo như một hoạt động IUH mới. Việc phát hiện một bài IUH mới thực sự ngoài đời vẫn phụ thuộc trường đăng bài; không giả định đã có bài mới chỉ để hoàn tất kiểm tra.

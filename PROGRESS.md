@@ -1,7 +1,7 @@
 # Tiến độ — IUH Watch
 
-> Cập nhật: **22:30 30/12/2026, giờ Việt Nam**.
-> Trạng thái: **đã sửa và kiểm tra luồng web mới**; đang commit/push, còn xác minh Telegram thật.
+> Cập nhật: **22:37 30/12/2026, giờ Việt Nam**.
+> Trạng thái: **luồng chức năng đã hoàn tất và đang theo dõi thật**. Telegram đã liên kết/gửi kiểm thử thành công; lượt chạy tự động đã xác nhận.
 > Sau mất điện: đọc file này và [Y_TUONG_CHINH.md](Y_TUONG_CHINH.md), rồi kiểm tra mã và tiến trình thực tế. Không giả định server còn chạy.
 
 ## Yêu cầu đã chốt
@@ -36,6 +36,11 @@
 - Đợt 21:32 cùng ngày cũng đọc được 1 hoạt động.
 - Đây là các lượt xác minh chức năng, không phải phép đo độ chính xác OCR hiện tại trên 50 mẫu độc lập.
 - **22:29 ngày 30/12/2026**: dùng Chromium với profile riêng, bấm nút chính trên web đã sửa, bắt buộc đăng nhập captcha lại bằng cách bỏ cookie lưu. Thành công: 1 hoạt động, 0 gửi, 0 chờ; nút Kiểm tra IUH tự dùng lại được. Ảnh đã che MSSV: data/ui-verification/live-browser.png. Đã xem ảnh và xác nhận danh sách hiển thị.
+- **22:34**: anh bấm Start; tool xác nhận đúng chat cá nhân và Telegram xác nhận gửi tin liên kết. Bằng chứng riêng: data/ui-verification/telegram-live-check.json.
+- **22:35**: kiểm tra luồng bài mới bằng database tạm và dữ liệu IUH ghi rõ KIỂM THỬ, nhưng gửi tới Telegram thật đã liên kết: mốc gửi **0**, bài mới gửi **1**, quét lại gửi **0**, đúng một lần gọi gửi API. Không thay đổi dữ liệu IUH thật. Bằng chứng: data/ui-verification/telegram-pipeline-check.json.
+- **22:36**: theo lựa chọn rõ ràng của anh đã bật Nhận thông báo. Web báo Đang theo dõi hoạt động mới, 1 hoạt động đã lưu, hàng đợi thật 0 gửi/0 chờ; tin liên kết/kiểm thử không tính là bài IUH mới trong hàng đợi thật. Bằng chứng: data/ui-verification/monitoring-active.json.
+- Telegram Bot API đã xác nhận gửi, không có API xác nhận anh đã đọc tin. Chưa có bằng chứng một bài IUH mới thực sự xuất hiện trong khoảng kiểm tra này; phần tạo bài mới được giả lập có nhãn rõ ràng.
+- **22:37**: kiểm tra tự động tiếp theo thành công mà không bấm kiểm tra thủ công. Vẫn Đang theo dõi hoạt động mới, 1 hoạt động, 0 tin bài mới gửi/0 chờ. Bằng chứng: data/ui-verification/automatic-followup.json.
 
 ### Tự động / giả lập
 
@@ -49,17 +54,16 @@
 
 ## Git và việc còn lại
 
-- Anh yêu cầu tiếp tục các nhiệm vụ trước, không dừng ở CI. Anh chọn liên kết Telegram bằng **mở bot và bấm Start**; token chưa có khi kiểm tra lại.
+- Anh yêu cầu tiếp tục các nhiệm vụ trước, không dừng ở CI. Anh đã lưu token qua web, mở bot bấm Start và chọn **bật nhận thông báo ngay**. Các bước này đã thực hiện thành công.
 - Đã sửa và kiểm tra: bấm Nhận thông báo khi chưa có Telegram vẫn yêu cầu đọc IUH để hiện danh sách; trạng thái nút kiểm tra/nhận/dừng cập nhật theo tiến trình, không cần tải lại thủ công.
-- Đã xác minh khôi phục database/hàng đợi bằng tiến trình mới và tạo [TASKS.md](TASKS.md) để không bỏ sót việc. Đang commit/push mốc này.
+- Đã xác minh khôi phục database/hàng đợi bằng tiến trình mới và tạo [TASKS.md](TASKS.md) để không bỏ sót việc. Đã push `da08644`; [CI 52781342949 thành công](https://github.com/hungtintran89-code/WebNoticeIUH/actions/runs/52781342949), gồm 58 test và smoke OCR/HTTP trên Ubuntu.
 
 - Đã khởi tạo nhánh main, remote origin đúng repo. .env, data/, database, môi trường ảo và log bị Git bỏ qua.
 - Đã commit và push bản đầu tiên: `90282ff` — `feat: add minimal IUH notice watcher and core CI`.
 - GitHub Actions đã chạy thật trên Ubuntu/Python 3.13: **một job thành công, tất cả bước đạt**, gồm test nghiệp vụ và nạp hai mô hình OCR. [Run 52779144716](https://github.com/hungtintran89-code/WebNoticeIUH/actions/runs/52779144716).
 - GitHub cảnh báo mô hình common.onnx lớn hơn mức khuyến nghị 50 MB; push vẫn thành công. Không đổi cách tải mô hình trong mốc này.
-- **Thiếu cấu hình Telegram thật**: chưa xác minh tin thử đến đúng người nhận. Điền TELEGRAM_BOT_TOKEN trong .env hoặc web; liên kết Start hoặc đặt TELEGRAM_CHAT_ID. Không gửi token trong chat.
-- Khi có bot: xác minh nơi nhận, gửi tin ghi rõ kiểm thử; giữ riêng dữ liệu giả với hoạt động IUH thật.
-- Không đánh dấu toàn bộ task xong khi Telegram thật chưa được xác minh.
+- **Telegram thật đã xác minh**: chat được liên kết bằng Start; Telegram xác nhận tin liên kết và thông báo kiểm thử. Token, chat ID và mã Start không ghi vào Git.
+- Vòng theo dõi thật đang bật mỗi 60 giây; đã quan sát thêm lượt tự động thành công. Checklist TASKS.md đã hoàn tất, không còn thiếu cấu hình. Hoạt động liên tục phụ thuộc tiến trình app.py và máy/mạng còn chạy; khi mất điện làm theo hướng dẫn chạy lại bên dưới.
 
 ## File chính
 
@@ -98,3 +102,6 @@ cd C:\TaiLieuHoc\Project\ToolReadCaptcha
 | 30/12/2026, 22:13 | Đăng nhập mới IUH thành công; 6 test trình duyệt đạt |
 | 30/12/2026, 22:20 | Push 90282ff thành công; CI một job xanh trên GitHub; kiểm tra lại cấu hình Telegram vẫn trống |
 | 30/12/2026, 22:29 | Luồng lưu/đọc IUH trước khi có Telegram chạy thật thành công qua Chromium; 58 test Python + 10 test trình duyệt đạt |
+| 30/12/2026, 22:32 | da08644 đã push, CI xanh. Đã hướng dẫn nhập token trên web; anh chọn liên kết bằng Start, đang chờ token để thực hiện bước này |
+| 30/12/2026, 22:34–22:36 | Start liên kết thành công; gửi thật 1 thông báo KIỂM THỬ, quét lại không trùng; anh chọn bật nhận và web đã theo dõi thật |
+| 30/12/2026, 22:37 | Quan sát thêm lượt tự động thành công; hoàn tất checklist chức năng và lưu checkpoint cuối |
