@@ -5,6 +5,7 @@
 - Đang sửa: khách chưa xác nhận chỉ có hai ô và Xác nhận; xác nhận thành công ẩn nút này, hiện Nhận hoặc Hủy theo cờ DB.
 - Thêm bảng accounts: username, credentials mã hóa, notifications_enabled. Giữ cờ khi đăng nhập lại; chỉ thao tác nhận/hủy mới đổi cờ. Không tự biến ứng dụng thành dịch vụ nhiều người dùng đồng thời; worker hiện vẫn theo dõi cấu hình đang chọn.
 - Phiên trình duyệt mới không được tự coi là đã xác nhận chỉ vì máy chủ có tài khoản đã lưu.
+- Đã thêm bảng accounts và đồng bộ cờ nhận/hủy theo MSSV, kèm migration từ cấu hình cũ. Thêm xác nhận gắn với phiên trình duyệt; đang nối giao diện và kiểm thử.
 
 ## Mốc mới: xác nhận tài khoản trước khi nhận tin
 

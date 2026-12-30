@@ -248,6 +248,8 @@ def _tick(store=None, manual=False, owner=None):
         if applied is None:
             return {"ok": True, "status": "superseded"}
         store.put("verified_account", account_signature(config))
+        if manual:
+            store.restore_subscription(config, generation)
         sent = 0
         for notification in store.pending_notifications():
             if (

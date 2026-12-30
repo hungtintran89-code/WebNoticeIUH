@@ -45,6 +45,7 @@ class Store:
     def _init(self):
         with self.connect() as db:
             db.execute("CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL)")
+            db.execute("CREATE TABLE IF NOT EXISTS accounts (username TEXT PRIMARY KEY, credentials TEXT NOT NULL, notifications_enabled INTEGER NOT NULL DEFAULT 0)")
             db.execute(
                 "CREATE TABLE IF NOT EXISTS seen (key TEXT PRIMARY KEY, title TEXT NOT NULL, first_seen TEXT NOT NULL)"
             )
@@ -59,6 +60,22 @@ class Store:
                     self.sql("INSERT INTO settings(key,value) VALUES (%s,%s) ON CONFLICT(key) DO NOTHING"),
                     (key, value),
                 )
+            existing = self._get(db, "config")
+            if existing:
+                from crypto import unseal, seal
+                config = unseal(existing)
+                if config.get("username"):
+                    db.execute(self.sql("INSERT INTO accounts(username,credentials,notifications_enabled) VALUES (%s,%s,%s) ON CONFLICT(username) DO NOTHING"), (config["username"], seal({"username": config["username"], "password": config.get("password", "")}), int(self._get(db, "notifications_enabled", "0"))))
+
+    def account_subscription(self, username):
+        with self.connect() as db:
+            row = db.execute(self.sql("SELECT notifications_enabled FROM accounts WHERE username=%s"), (username,)).fetchone()
+        return bool(row and row[0])
+
+    def restore_subscription(self, config, generation):
+        if config.get("telegram_token") and config.get("telegram_chat_id") and self.get("notifications_enabled", "0") != "1" and self.account_subscription(config["username"]):
+            return self.set_monitoring(True, expected_generation=generation)
+        return False
 
     def _lock_configuration(self, db):
         # A harmless write serializes revisions on SQLite and locks the row on PG.
@@ -100,8 +117,12 @@ class Store:
 
     def save_configuration(self, encrypted, account_changed=False):
         """Pause before replacing credentials; discard work for the old revision."""
+        from crypto import unseal, seal
+        config = unseal(encrypted)
         with self.connect() as db:
             self._lock_configuration(db)
+            if config.get("username"):
+                db.execute(self.sql("INSERT INTO accounts(username,credentials,notifications_enabled) VALUES (%s,%s,0) ON CONFLICT(username) DO UPDATE SET credentials=excluded.credentials"), (config["username"], seal({"username": config["username"], "password": config.get("password", "")})))
             self._put(db, "config", encrypted)
             self._put(db, "config_generation", int(self._get(db, "config_generation", "0")) + 1)
             for key, value in {
@@ -133,6 +154,11 @@ class Store:
             if enabled and self._get(db, "notifications_enabled", "0") == value:
                 return False
             self._put(db, "notifications_enabled", value)
+            encrypted = self._get(db, "config")
+            if encrypted:
+                from crypto import unseal
+                username = unseal(encrypted).get("username")
+                db.execute(self.sql("UPDATE accounts SET notifications_enabled=%s WHERE username=%s"), (int(enabled), username))
             self._put(db, "baseline", "0")
             self._put(db, "config_generation", int(self._get(db, "config_generation", "0")) + 1)
             self._put(db, "last_error", "")
