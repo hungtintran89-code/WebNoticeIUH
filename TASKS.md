@@ -1,5 +1,13 @@
 # Nhiệm vụ — IUH Watch
 
+## Điều chỉnh luồng xác nhận tài khoản
+
+- [x] Xác nhận tài khoản riêng, đăng nhập IUH trước khi cho bật nhận.
+- [x] Giữ thử lại captcha trong giới hạn; báo sai tài khoản/mật khẩu khi IUH trả lỗi rõ ràng.
+- [x] Hiện Nhận hoặc Hủy theo trạng thái; đổi thông tin cần xác nhận lại.
+- [x] Bỏ phần Telegram đã liên kết bên dưới, giữ nút Gửi tin thử; màu xanh đậm hơn.
+- [x] 60 test Python và 10 test trình duyệt đạt; commit từng mốc nhỏ và đã mở PR #1.
+
 Theo dõi toàn bộ yêu cầu đang làm; bằng chứng chi tiết và hướng dẫn chạy lại nằm trong [PROGRESS.md](PROGRESS.md). Thiết kế đã chốt nằm trong [Y_TUONG_CHINH.md](Y_TUONG_CHINH.md).
 
 ## Đã xác minh

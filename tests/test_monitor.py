@@ -338,12 +338,14 @@ class WebAndPairingTests(MonitorFixture):
 
     def test_verify_only_queues_login_and_cannot_enable_until_success(self):
         self.store.put("verified_account", "")
+        self.store.put("cookies", seal({"old": "session"}))
         with patch("app.telegram_send") as send:
             self.client.post("/notifications/enable", data={"csrf": "test-csrf"})
             self.assertEqual(self.store.get("notifications_enabled"), "0")
             response = self.client.post("/", data={"csrf": "test-csrf", "username": self.config["username"], "password": "", "intent": "verify"})
         self.assertEqual(response.status_code, 302)
         self.assertEqual(self.store.get("manual_check_requested"), "1")
+        self.assertEqual(self.store.get("cookies"), "")
         self.assertFalse(self.client.get("/api/status").json["verified"])
         send.assert_not_called()
         from watcher import tick

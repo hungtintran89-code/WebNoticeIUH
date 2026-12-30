@@ -2,6 +2,9 @@
 
 ## Mốc mới: xác nhận tài khoản trước khi nhận tin
 
+- Hoàn tất luồng mới, PR #1 đang chờ review. Đã dùng form Xác nhận trên server mới để đăng nhập IUH thật lại: verified=true, đang nhận tin vẫn giữ nguyên, 1 hoạt động, không lỗi. 60 test Python và 10 test trình duyệt đạt. Đã xem ảnh mobile, phần Telegram đã liên kết chỉ còn nút gửi thử.
+- Sau lần restart giữa lượt quét, đã xác minh chỉ còn server mới và giải phóng đúng lease của server cũ đã dừng; kiểm tra thật sau đó thành công. Không xóa database hoặc cấu hình tài khoản.
+
 - Đang thực hiện trên nhánh feat/verify-account-first. Màn hình có nút Xác nhận tài khoản, thử đăng nhập thật trước khi cho nhận/hủy nhận.
 - Chỉ kết luận sai tài khoản/mật khẩu khi IUH báo rõ; lỗi captcha/mạng phải hiện đúng loại, có thử lại giới hạn.
 - Thu gọn phần Telegram, giữ Gửi tin thử; tăng độ đậm giao diện. Commit nhỏ liên tục, cuối mốc mở PR.
