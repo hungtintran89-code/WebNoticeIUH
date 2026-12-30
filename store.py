@@ -4,6 +4,9 @@ import os
 import json
 import sqlite3
 import time
+import hashlib
+import hmac
+import secrets
 from contextlib import contextmanager
 from datetime import datetime, UTC
 from pathlib import Path
@@ -278,6 +281,33 @@ class Store:
         with self.connect() as db:
             row = db.execute(self.sql("SELECT enabled FROM subscribers WHERE channel=%s AND address=%s"), (channel, address)).fetchone()
         return bool(row and row[0])
+
+    def create_email_challenge(self, address, action):
+        code = f"{secrets.randbelow(1000000):06d}"
+        digest = hmac.new(os.environ["DATA_ENCRYPTION_KEY"].encode(), (address + ":" + code).encode(), hashlib.sha256).hexdigest()
+        now = time.time()
+        with self.connect() as db:
+            row = db.execute(self.sql("SELECT next_request FROM email_challenges WHERE address=%s"), (address,)).fetchone()
+            if row and row[0] > now:
+                raise ValueError("EMAIL_RATE_LIMITED")
+            db.execute(self.sql("INSERT INTO email_challenges(address,digest,expires,next_request,attempts,action) VALUES (%s,%s,%s,%s,0,%s) ON CONFLICT(address) DO UPDATE SET digest=excluded.digest,expires=excluded.expires,next_request=excluded.next_request,attempts=0,action=excluded.action"), (address, digest, now + 600, now + 90, action))
+        return code
+
+    def confirm_email_challenge(self, address, code):
+        digest = hmac.new(os.environ["DATA_ENCRYPTION_KEY"].encode(), (address + ":" + code).encode(), hashlib.sha256).hexdigest()
+        with self.connect() as db:
+            row = db.execute(self.sql("SELECT digest,expires,attempts,action FROM email_challenges WHERE address=%s"), (address,)).fetchone()
+            if not row or row[1] < time.time() or row[2] >= 5:
+                return None
+            db.execute(self.sql("UPDATE email_challenges SET attempts=attempts+1 WHERE address=%s"), (address,))
+            if not hmac.compare_digest(row[0], digest):
+                return None
+            db.execute(self.sql("DELETE FROM email_challenges WHERE address=%s"), (address,))
+            enabled = row[3] == "subscribe"
+            db.execute(self.sql("INSERT INTO subscribers(channel,address,enabled,verified_at) VALUES ('email',%s,%s,%s) ON CONFLICT(channel,address) DO UPDATE SET enabled=excluded.enabled,verified_at=excluded.verified_at"), (address, int(enabled), utc_now()))
+            if not enabled:
+                db.execute(self.sql("UPDATE deliveries SET status='cancelled' WHERE channel='email' AND address=%s AND status='pending'"), (address,))
+            return enabled
 
     def set_subscriber(self, channel, address, enabled):
         with self.connect() as db:
