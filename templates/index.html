@@ -8,14 +8,18 @@
   <section class="simple-card" aria-labelledby="account-title">
     <div class="simple-card-heading"><h2 id="account-title">Tài khoản IUH</h2><div class="monitor-status status-{{ status_kind }}" data-monitor-status role="status"><span class="status-dot"></span><span data-status-label>{{ status }}</span></div></div>
     <form method="post" action="{{ url_for('index') }}" data-loading data-loading-text="Đang xác nhận…" data-account-form>
-      <input type="hidden" name="csrf" value="{{ csrf() }}"><input type="hidden" name="intent" value="subscribe">
+      <input type="hidden" name="csrf" value="{{ csrf() }}"><input type="hidden" name="intent" value="verify">
       <div class="simple-fields"><div class="field"><label for="username">Mã số sinh viên</label><input id="username" name="username" value="{{ username }}" autocomplete="username" inputmode="numeric" pattern="[0-9]+" required placeholder="Nhập MSSV"></div>{{ password_field('password', 'Mật khẩu IUH', 'Đã lưu · nhập nếu muốn đổi' if has_password else 'Nhập mật khẩu IUH', not has_password, 'new-password') }}</div>
-      <div class="simple-actions"><button class="button button-primary" type="submit" data-enable-button {% if enabled %}disabled{% endif %}>{{ icon('bell') }}<span>Nhận thông báo</span></button><button class="button button-secondary" form="stop-notifications" type="submit" data-disable-button {% if not enabled %}disabled{% endif %}>Dừng nhận</button></div>
+      <div class="simple-actions"><button class="button button-primary" type="submit"><span>Xác nhận tài khoản</span></button><span class="verification-label" data-verification-label role="status">{{ 'Đang đăng nhập IUH…' if checking else 'Đã xác nhận tài khoản' if verified else 'Chưa xác nhận tài khoản' }}</span></div>
     </form>
-    <form id="stop-notifications" method="post" action="{{ url_for('notifications_disable') }}" data-loading><input type="hidden" name="csrf" value="{{ csrf() }}"></form>
+    <div class="simple-actions {% if not verified %}hidden{% endif %}" data-notification-controls>
+      <form method="post" action="{{ url_for('notifications_enable') }}" data-loading><input type="hidden" name="csrf" value="{{ csrf() }}"><button class="button button-primary {% if enabled %}hidden{% endif %}" type="submit" data-enable-button>Nhận thông báo</button></form>
+      <form method="post" action="{{ url_for('notifications_disable') }}" data-loading><input type="hidden" name="csrf" value="{{ csrf() }}"><button class="button button-secondary {% if not enabled %}hidden{% endif %}" type="submit" data-disable-button>Hủy nhận thông báo</button></form>
+    </div>
+    {% if linked %}<form method="post" action="{{ url_for('telegram_test') }}" data-loading class="telegram-test-only"><input type="hidden" name="csrf" value="{{ csrf() }}"><button class="text-link" type="submit">Gửi tin thử Telegram {{ icon('arrow-up-right') }}</button></form>{% endif %}
     <p class="simple-hint">Chỉ báo bài mới sau khi bật. Dừng rồi bật lại sẽ lấy mốc mới, không gửi dồn bài cũ.</p>
     <div class="error-banner {% if not last_error %}hidden{% endif %}" data-check-error role="alert">{{ icon('warning-circle') }}<span>{{ last_error }}</span></div>
-    <div class="simple-telegram" id="telegram">
+    {% if not linked %}<div class="simple-telegram" id="telegram">
       <div class="simple-telegram-heading"><span>{{ icon('paper-plane-tilt') }}Telegram</span><span class="telegram-state">{{ 'Đã liên kết' if linked else 'Thiết lập một lần' }}</span></div>
       {% if linked %}
       <div class="linked-row"><span>{{ chat_label }}</span><form method="post" action="{{ url_for('telegram_test') }}" data-loading><input type="hidden" name="csrf" value="{{ csrf() }}"><button class="text-link" type="submit">Gửi tin thử {{ icon('arrow-up-right') }}</button></form></div>
@@ -25,7 +29,7 @@
       <form method="post" action="{{ url_for('telegram_link_start') }}" data-loading data-loading-text="Đang tạo liên kết…"><input type="hidden" name="csrf" value="{{ csrf() }}"><button class="button button-secondary" type="submit">Liên kết Telegram {{ icon('arrow-up-right') }}</button></form>
       {% endif %}
       <details class="simple-bot-settings" {% if not bot_ready %}open{% endif %}><summary>{{ 'Đổi bot hoặc nơi nhận' if bot_ready else 'Kết nối bot Telegram' }} {{ icon('caret-down') }}</summary><div><p>Lấy token từ <a href="https://t.me/BotFather" target="_blank" rel="noopener noreferrer">@BotFather</a> bằng lệnh <code>/newbot</code>, rồi dán vào đây.</p><form method="post" action="{{ url_for('telegram_bot') }}" data-loading data-loading-text="Đang kết nối…"><input type="hidden" name="csrf" value="{{ csrf() }}">{{ password_field('telegram_token', 'Bot token', 'Token được BotFather cấp', true, 'off') }}<button class="button button-secondary" type="submit">Lưu bot Telegram</button></form>{% if bot_ready %}<form method="post" action="{{ url_for('telegram_link_start') }}" data-loading><input type="hidden" name="csrf" value="{{ csrf() }}"><button type="submit" class="text-link">Tạo liên kết nhận tin mới {{ icon('arrow-right') }}</button></form>{% endif %}</div></details>
-    </div>
+    </div>{% endif %}
   </section>
   <details class="saved-activities" id="activities"><summary><span>Hoạt động đã lưu <span class="count-label" data-event-count>{{ activities|length }}</span></span>{{ icon('caret-down') }}</summary><section class="panel events-panel"><div class="saved-actions"><span><strong data-sent-count>{{ counts.get('sent', 0) }}</strong> bài mới đã gửi <span aria-hidden="true">·</span> <strong data-pending-count>{{ counts.get('pending', 0) }}</strong> đang chờ</span><form method="post" action="{{ url_for('check_now') }}" data-loading><input type="hidden" name="csrf" value="{{ csrf() }}"><button class="text-link" type="submit" data-check-button {% if not account_ready or checking %}disabled{% endif %}>{{ icon('arrows-clockwise') }}Kiểm tra IUH</button></form></div><div data-events>{% include "_activities.html" %}</div></section></details>
   <p class="simple-last-check">Lần kiểm tra: <time data-last-check>{{ last_check|display_time }}</time><span>Kiểm tra khoảng mỗi {{ interval }} giây khi bật nhận tin.</span></p>

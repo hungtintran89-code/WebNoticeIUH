@@ -16,6 +16,9 @@
     const initiallyRequired = password.required;
     account.addEventListener('input', () => {
       accountDirty = true;
+      document.querySelector('[data-notification-controls]')?.classList.add('hidden');
+      const verifiedLabel = document.querySelector('[data-verification-label]');
+      if (verifiedLabel) verifiedLabel.textContent = 'Xác nhận lại tài khoản sau khi chỉnh sửa';
       const button = account.querySelector('[data-enable-button]');
       if (button) button.disabled = false;
       password.required = initiallyRequired || username.value !== initialUsername;
@@ -68,6 +71,10 @@
       const enable = document.querySelector('[data-enable-button]');
       const disable = document.querySelector('[data-disable-button]');
       const check = document.querySelector('[data-check-button]');
+      document.querySelector('[data-notification-controls]')?.classList.toggle('hidden', !state.verified || accountDirty);
+      if (!accountDirty) text('[data-verification-label]', state.checking ? 'Đang đăng nhập IUH…' : state.verified ? 'Đã xác nhận tài khoản' : 'Chưa xác nhận tài khoản');
+      enable?.classList.toggle('hidden', state.enabled);
+      disable?.classList.toggle('hidden', !state.enabled);
       if (enable && !enable.form?.hasAttribute('aria-busy')) enable.disabled = state.enabled && !accountDirty;
       if (disable && !disable.form?.hasAttribute('aria-busy')) disable.disabled = !state.enabled;
       if (check && !check.form?.hasAttribute('aria-busy')) check.disabled = !state.account_ready || state.checking;
