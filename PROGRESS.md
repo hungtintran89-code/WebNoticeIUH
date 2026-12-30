@@ -8,6 +8,7 @@
 - Checkpoint này mới ghi yêu cầu, chưa triển khai hoặc kiểm thử thay đổi mới.
 - Mốc backend: đã thêm dấu xác nhận gắn với đúng MSSV/mật khẩu, chặn bật nhận nếu chưa xác nhận, phân loại phản hồi sai thông tin và lỗi captcha riêng. Đang kiểm thử và nối giao diện; chưa coi bản mới hoàn tất.
 - Mốc giao diện: tách Xác nhận / Nhận / Hủy; ẩn phần Telegram đã liên kết và giữ nút gửi thử, màu xanh đậm hơn. Đang cập nhật test theo luồng mới.
+- Đã chạy 59 test Python đạt, có ca chặn nhận khi chưa xác nhận và xác nhận thành công không tự bật nhận. Đang chạy kiểm tra trình duyệt; thêm ca sai tài khoản rõ ràng rồi chạy lại nhóm liên quan.
 
 > Cập nhật: **22:37 30/12/2026, giờ Việt Nam**.
 > Trạng thái: **luồng chức năng đã hoàn tất và đang theo dõi thật**. Telegram đã liên kết/gửi kiểm thử thành công; lượt chạy tự động đã xác nhận.

@@ -77,6 +77,18 @@ class DashboardTests(unittest.TestCase):
 
 
 class LoginTests(unittest.TestCase):
+    def test_explicit_bad_credentials_stop_without_captcha_retries(self):
+        from watcher import LOGIN, login
+        session = Mock()
+        form = Mock(text='<form id="frmLogin"></form>')
+        rejected = Mock(status_code=200, url=LOGIN, text='<div class="alert">Sai tài khoản hoặc mật khẩu</div>')
+        session.get.side_effect = [form, Mock(content=b'image'), rejected]
+        session.post.return_value = rejected
+        with patch('watcher.recognize_captcha', return_value='abc12'):
+            with self.assertRaisesRegex(RuntimeError, 'IUH_INVALID_CREDENTIALS'):
+                login(session, 'test-student', 'test-password')
+        self.assertEqual(session.post.call_count, 1)
+
     def test_unreadable_captchas_stop_at_limit_without_submitting_credentials(self):
         from watcher import login
 

@@ -145,6 +145,8 @@ def reset():
     site.store.apply_snapshot(ITEMS, "00000000", site.store.get("config_generation"), require_enabled=False)
     site.store.put("worker_heartbeat", str(time.time()))
     site.store.put("manual_check_requested", "0")
+    from configuration import account_signature, get_config
+    site.store.put("verified_account", "" if request.args.get("no_bot") else account_signature(get_config(site.store)))
     return jsonify({"ok": True})
 
 

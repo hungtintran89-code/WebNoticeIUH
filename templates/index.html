@@ -12,7 +12,7 @@
       <div class="simple-fields"><div class="field"><label for="username">Mã số sinh viên</label><input id="username" name="username" value="{{ username }}" autocomplete="username" inputmode="numeric" pattern="[0-9]+" required placeholder="Nhập MSSV"></div>{{ password_field('password', 'Mật khẩu IUH', 'Đã lưu · nhập nếu muốn đổi' if has_password else 'Nhập mật khẩu IUH', not has_password, 'new-password') }}</div>
       <div class="simple-actions"><button class="button button-primary" type="submit"><span>Xác nhận tài khoản</span></button><span class="verification-label" data-verification-label role="status">{{ 'Đang đăng nhập IUH…' if checking else 'Đã xác nhận tài khoản' if verified else 'Chưa xác nhận tài khoản' }}</span></div>
     </form>
-    <div class="simple-actions {% if not verified %}hidden{% endif %}" data-notification-controls>
+    <div class="simple-actions {% if not verified and not enabled %}hidden{% endif %}" data-notification-controls>
       <form method="post" action="{{ url_for('notifications_enable') }}" data-loading><input type="hidden" name="csrf" value="{{ csrf() }}"><button class="button button-primary {% if enabled %}hidden{% endif %}" type="submit" data-enable-button>Nhận thông báo</button></form>
       <form method="post" action="{{ url_for('notifications_disable') }}" data-loading><input type="hidden" name="csrf" value="{{ csrf() }}"><button class="button button-secondary {% if not enabled %}hidden{% endif %}" type="submit" data-disable-button>Hủy nhận thông báo</button></form>
     </div>

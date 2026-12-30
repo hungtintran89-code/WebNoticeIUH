@@ -312,6 +312,8 @@ class WebAndPairingTests(MonitorFixture):
     def setUp(self):
         super().setUp()
         self.store.set_monitoring(False)
+        from configuration import account_signature
+        self.store.put("verified_account", account_signature(self.config))
         os.environ.setdefault("APP_SECRET_KEY", "test-secret-key-only")
         os.environ.setdefault("APP_ADMIN_PASSWORD", "test-admin-password")
         os.environ.setdefault("CRON_SECRET", "test-cron-secret")
@@ -333,6 +335,23 @@ class WebAndPairingTests(MonitorFixture):
             self.client.post("/notifications/enable", data={"csrf": "test-csrf"})
         send.assert_called_once()
         self.assertEqual(self.store.get("notifications_enabled"), "1")
+
+    def test_verify_only_queues_login_and_cannot_enable_until_success(self):
+        self.store.put("verified_account", "")
+        with patch("app.telegram_send") as send:
+            self.client.post("/notifications/enable", data={"csrf": "test-csrf"})
+            self.assertEqual(self.store.get("notifications_enabled"), "0")
+            response = self.client.post("/", data={"csrf": "test-csrf", "username": self.config["username"], "password": "", "intent": "verify"})
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(self.store.get("manual_check_requested"), "1")
+        self.assertFalse(self.client.get("/api/status").json["verified"])
+        send.assert_not_called()
+        from watcher import tick
+        fake = self.session_for([registration([event(1)])])
+        with patch("watcher.requests.Session", return_value=fake):
+            self.assertTrue(tick(manual=True)["ok"])
+        self.assertTrue(self.client.get("/api/status").json["verified"])
+        self.assertEqual(self.store.get("notifications_enabled"), "0")
         self.client.post("/notifications/disable", data={"csrf": "test-csrf"})
         self.assertEqual(self.store.get("notifications_enabled"), "0")
 

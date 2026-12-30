@@ -71,7 +71,7 @@
       const enable = document.querySelector('[data-enable-button]');
       const disable = document.querySelector('[data-disable-button]');
       const check = document.querySelector('[data-check-button]');
-      document.querySelector('[data-notification-controls]')?.classList.toggle('hidden', !state.verified || accountDirty);
+      document.querySelector('[data-notification-controls]')?.classList.toggle('hidden', (!state.verified && !state.enabled) || accountDirty);
       if (!accountDirty) text('[data-verification-label]', state.checking ? 'Đang đăng nhập IUH…' : state.verified ? 'Đã xác nhận tài khoản' : 'Chưa xác nhận tài khoản');
       enable?.classList.toggle('hidden', state.enabled);
       disable?.classList.toggle('hidden', !state.enabled);
