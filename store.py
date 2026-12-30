@@ -45,6 +45,9 @@ class Store:
     def _init(self):
         with self.connect() as db:
             db.execute("CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL)")
+            db.execute("CREATE TABLE IF NOT EXISTS subscribers (channel TEXT NOT NULL, address TEXT NOT NULL, enabled INTEGER NOT NULL, verified_at TEXT NOT NULL, PRIMARY KEY(channel,address))")
+            db.execute("CREATE TABLE IF NOT EXISTS email_challenges (address TEXT PRIMARY KEY, digest TEXT NOT NULL, expires DOUBLE PRECISION NOT NULL, next_request DOUBLE PRECISION NOT NULL, attempts INTEGER NOT NULL, action TEXT NOT NULL)")
+            db.execute("CREATE TABLE IF NOT EXISTS deliveries (event_key TEXT NOT NULL, channel TEXT NOT NULL, address TEXT NOT NULL, payload TEXT NOT NULL, status TEXT NOT NULL, attempts INTEGER NOT NULL DEFAULT 0, next_attempt DOUBLE PRECISION NOT NULL DEFAULT 0, PRIMARY KEY(event_key,channel,address))")
             db.execute(
                 "CREATE TABLE IF NOT EXISTS seen (key TEXT PRIMARY KEY, title TEXT NOT NULL, first_seen TEXT NOT NULL)"
             )
@@ -270,6 +273,36 @@ class Store:
         with self.connect() as db:
             rows = db.execute("SELECT status,COUNT(*) FROM notification_outbox GROUP BY status").fetchall()
         return dict(rows)
+
+    def subscriber_enabled(self, channel, address):
+        with self.connect() as db:
+            row = db.execute(self.sql("SELECT enabled FROM subscribers WHERE channel=%s AND address=%s"), (channel, address)).fetchone()
+        return bool(row and row[0])
+
+    def set_subscriber(self, channel, address, enabled):
+        with self.connect() as db:
+            db.execute(self.sql("INSERT INTO subscribers(channel,address,enabled,verified_at) VALUES (%s,%s,%s,%s) ON CONFLICT(channel,address) DO UPDATE SET enabled=excluded.enabled,verified_at=excluded.verified_at"), (channel, address, int(enabled), utc_now()))
+            if not enabled:
+                db.execute(self.sql("UPDATE deliveries SET status='cancelled' WHERE channel=%s AND address=%s AND status='pending'"), (channel, address))
+
+    def queue_subscriber_deliveries(self, event_key, item):
+        payload = json.dumps(item, ensure_ascii=False)
+        with self.connect() as db:
+            rows = db.execute("SELECT channel,address FROM subscribers WHERE enabled=1").fetchall()
+            for channel, address in rows:
+                db.execute(self.sql("INSERT INTO deliveries(event_key,channel,address,payload,status) VALUES (%s,%s,%s,%s,'pending') ON CONFLICT(event_key,channel,address) DO NOTHING"), (event_key, channel, address, payload))
+
+    def due_deliveries(self):
+        with self.connect() as db:
+            rows = db.execute(self.sql("SELECT d.event_key,d.channel,d.address,d.payload,d.attempts FROM deliveries d JOIN subscribers s ON s.channel=d.channel AND s.address=d.address WHERE d.status='pending' AND s.enabled=1 AND d.next_attempt<=%s ORDER BY d.event_key LIMIT 30"), (time.time(),)).fetchall()
+        return [(key, channel, address, json.loads(payload), attempts) for key, channel, address, payload, attempts in rows]
+
+    def complete_delivery(self, key, channel, address, successful, attempts):
+        with self.connect() as db:
+            if successful:
+                db.execute(self.sql("UPDATE deliveries SET status='sent' WHERE event_key=%s AND channel=%s AND address=%s AND status='pending'"), (key, channel, address))
+            else:
+                db.execute(self.sql("UPDATE deliveries SET attempts=attempts+1,next_attempt=%s WHERE event_key=%s AND channel=%s AND address=%s AND status='pending'"), (time.time() + min(3600, 30 * 2 ** min(attempts, 7)), key, channel, address))
 
     def finish_pairing(self, encrypted_config, generation, expected_pairing):
         with self.connect() as db:
