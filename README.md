@@ -54,6 +54,8 @@ Liên kết Start hết hạn sau 10 phút. Tool không tự xóa webhook của 
 
 - SQLite mặc định: `data/watch.sqlite3`. PostgreSQL: đặt `DATABASE_URL`.
 - `events`: danh sách hiện tại và dữ liệu hoạt động; `seen`: các ID đã gặp; `notification_outbox`: tin chờ/đã gửi/đã hủy; `settings`: cấu hình và trạng thái.
+- `accounts`: mỗi MSSV có một dòng gồm `username`, `credentials` (MSSV/mật khẩu được mã hóa) và `notifications_enabled` (0/1). Nút Nhận/Hủy cập nhật cờ này; đăng nhập lại đọc lại lựa chọn đã lưu. Dữ liệu cấu hình cũ được chuyển tự động vào bảng khi mở database.
+- Phiên trình duyệt mới bắt đầu với hai ô trống và Xác nhận. Xác nhận thành công thì ẩn nút Xác nhận, hiện Nhận hoặc Hủy theo trạng thái. Đây vẫn là web cá nhân với một cấu hình được worker chọn theo dõi tại một thời điểm; bảng accounts lưu lựa chọn theo MSSV, chưa phải hệ thống nhiều người dùng đồng thời.
 - ID popup/đường dẫn được dùng để so sánh. Thay tên hoặc số người đăng ký không tạo thông báo mới cho cùng một ID.
 - Danh sách và hàng đợi được lưu cùng giao dịch. Tin lỗi được giữ để thử lại, có khoảng chờ tăng dần.
 - Khóa database phối hợp web worker, worker riêng và cron; trạng thái cấu hình được kiểm tra lại trước khi ghi/gửi.

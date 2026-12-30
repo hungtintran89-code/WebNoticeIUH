@@ -9,6 +9,7 @@
 - Đã nối ẩn/hiện: phiên mới hai ô trống + Xác nhận; thành công ẩn Xác nhận, hiện Nhận/Hủy. Thông tin Telegram/danh sách chỉ hiện sau xác nhận. Đang kiểm thử hồi quy.
 - 62 test Python đã đạt, gồm lưu mật khẩu mã hóa/cờ độc lập theo MSSV, đăng nhập lại khôi phục lựa chọn và phiên mới không được dùng xác nhận có sẵn. Đang chạy 12 test trình duyệt.
 - Smoke OCR/HTTP đạt. Lần trình duyệt đầu 10/12 đạt; hai assertion cũ đòi hiện trạng thái tài khoản khi người dùng đang sửa MSSV đã được đổi cho đúng yêu cầu mới (lúc sửa chỉ hiện Xác nhận). Đang chạy lại.
+- Kết quả chạy lại: **12/12 test trình duyệt đạt**, 62 test Python đạt, smoke OCR/HTTP đạt. Đã sao lưu DB riêng trước migration và nạp server mới sau khi lượt quét cũ hoàn thành, không để lease mồ côi. Đang kiểm tra profile mới với tài khoản IUH thật.
 
 ## Mốc mới: xác nhận tài khoản trước khi nhận tin
 
