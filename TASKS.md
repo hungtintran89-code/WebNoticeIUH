@@ -1,5 +1,15 @@
 # Nhiệm vụ — IUH Watch
 
+## Một nút theo cờ tài khoản
+
+- [x] Phiên mới chỉ hiện hai ô trống và Xác nhận, không dùng xác nhận có sẵn trên máy chủ.
+- [x] Thành công ẩn Xác nhận; cờ 0 hiện Nhận, cờ 1 hiện Hủy. Khi sửa thông tin quay lại Xác nhận.
+- [x] Bảng accounts lưu MSSV, credentials mã hóa và notifications_enabled; migration dữ liệu cũ, giữ lựa chọn khi đăng nhập lại.
+- [x] 62 test Python, 12 test desktop/mobile và smoke OCR/HTTP đạt. Luồng profile mới đăng nhập IUH thật đạt; giữ nguyên cờ nhận của anh.
+- [x] Commit/push từng mốc nhỏ, cập nhật PR #1, web localhost đã nạp bản mới.
+
+Worker vẫn theo dõi cấu hình đang chọn, chưa hỗ trợ nhiều tài khoản theo dõi đồng thời. Các dòng accounts lưu lựa chọn riêng, không có nghĩa các tài khoản đều được quét cùng lúc.
+
 ## Điều chỉnh luồng xác nhận tài khoản
 
 - [x] Xác nhận tài khoản riêng, đăng nhập IUH trước khi cho bật nhận.

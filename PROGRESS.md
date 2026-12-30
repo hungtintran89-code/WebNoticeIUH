@@ -2,6 +2,8 @@
 
 ## Điều chỉnh tiếp: một nút đúng trạng thái, lưu cờ theo MSSV
 
+- **Đã hoàn tất và nạp trên localhost**: 62 test Python, 12 test trình duyệt, smoke OCR/HTTP đạt; đã kiểm tra đăng nhập IUH thật bằng profile mới. Cờ nhận cũ giữ nguyên. PR #1 được cập nhật theo từng commit, chưa merge.
+
 - Đang sửa: khách chưa xác nhận chỉ có hai ô và Xác nhận; xác nhận thành công ẩn nút này, hiện Nhận hoặc Hủy theo cờ DB.
 - Thêm bảng accounts: username, credentials mã hóa, notifications_enabled. Giữ cờ khi đăng nhập lại; chỉ thao tác nhận/hủy mới đổi cờ. Không tự biến ứng dụng thành dịch vụ nhiều người dùng đồng thời; worker hiện vẫn theo dõi cấu hình đang chọn.
 - Phiên trình duyệt mới không được tự coi là đã xác nhận chỉ vì máy chủ có tài khoản đã lưu.
