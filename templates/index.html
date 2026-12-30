@@ -23,13 +23,19 @@
     <div class="channel-heading"><span class="channel-mark">✉</span><span>02 / EMAIL</span></div>
     <h2 id="email-title">Nhận qua Email</h2>
     <p>Nhập địa chỉ email. Mã 6 số giúp xác nhận đúng hộp thư trước khi bật hoặc hủy nhận tin.</p>
-    {% if email %}
+    {% if email and not code_pending %}
     <div class="verified-address">Email đã xác nhận: <strong>{{ email }}</strong></div>
     {% if subscribed %}
     <div class="subscribed-state">Đang nhận thông báo mới</div>
     <form method="post" action="{{ url_for('email_cancel') }}">
       <input type="hidden" name="csrf" value="{{ csrf() }}">
       <button class="channel-action cancel-action" type="submit">Hủy nhận qua Email <span aria-hidden="true">→</span></button>
+    </form>
+    {% else %}
+    <div class="waiting-state">Email này chưa nhận thông báo.</div>
+    <form method="post" action="{{ url_for('email_subscribe') }}">
+      <input type="hidden" name="csrf" value="{{ csrf() }}">
+      <button class="channel-action email-action" type="submit">Đăng ký nhận qua Email <span aria-hidden="true">→</span></button>
     </form>
     {% endif %}
     {% endif %}

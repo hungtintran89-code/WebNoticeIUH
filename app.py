@@ -74,7 +74,7 @@ def email_request():
     if not address:
         flash("Địa chỉ email chưa hợp lệ.", "error")
         return redirect(url_for("index"))
-    action = "verify" if store.subscriber_enabled("email", address) else "subscribe"
+    action = "verify"
     try:
         code = store.create_email_challenge(address, action)
         send_email(address, "Mã xác nhận IUH Watch", f"Mã xác nhận của bạn: {code}\nMã có hiệu lực 10 phút. Nếu không yêu cầu, bạn có thể bỏ qua email này.")
@@ -103,7 +103,17 @@ def email_confirm():
     else:
         session["email_verified"] = address
         session.pop("email_pending", None)
-        flash("Đã nhận thông báo qua Email." if result else "Đã hủy nhận thông báo qua Email.", "success")
+        flash("Đã xác nhận email. Trạng thái nhận tin hiển thị bên dưới.", "success")
+    return redirect(url_for("index"))
+
+
+@app.post("/email/subscribe")
+def email_subscribe():
+    address = session.get("email_verified", "")
+    if not address:
+        abort(403)
+    store.set_subscriber("email", address, True)
+    flash("Đã bật nhận thông báo qua Email.", "success")
     return redirect(url_for("index"))
 
 
