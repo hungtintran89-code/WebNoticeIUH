@@ -10,7 +10,7 @@ import requests
 from bs4 import BeautifulSoup
 
 from crypto import unseal, seal
-from configuration import get_config
+from configuration import get_config, account_signature
 from store import Store, utc_now
 from telegram_api import send_message
 
@@ -71,13 +71,26 @@ def login(session, username, password, max_attempts=3, max_captcha_images=20):
         else:
             raise RuntimeError("IUH_CAPTCHA_UNREADABLE")
         fields.update({"mssv": username, "password": password, "security_code": code, "btLogin": "Đăng nhập"})
-        session.post(LOGIN, data=fields, timeout=HTTP_TIMEOUT).raise_for_status()
+        submitted = session.post(LOGIN, data=fields, timeout=HTTP_TIMEOUT)
+        submitted.raise_for_status()
         response = session.get(EVENTS, timeout=HTTP_TIMEOUT)
         if logged_in(response):
             return response
+        feedback = login_feedback(submitted.text) + " " + login_feedback(response.text)
+        if re.search(r"(?:tài khoản|mật khẩu|mssv).{0,60}(?:không đúng|không chính xác|không tồn tại|sai)|(?:sai|không đúng).{0,30}(?:tài khoản|mật khẩu|thông tin đăng nhập)", feedback, re.I):
+            raise RuntimeError("IUH_INVALID_CREDENTIALS")
         if attempt < max_attempts - 1:
             time.sleep(2)
     raise RuntimeError("IUH_LOGIN_FAILED")
+
+
+def login_feedback(html):
+    if not isinstance(html, str):
+        return ""
+    page = BeautifulSoup(html, "html.parser")
+    notices = [node.get_text(" ", strip=True) for node in page.select('.alert, .error, .text-danger')]
+    notices.extend(re.findall(r"alert\s*\(\s*['\"]([^'\"]+)", html))
+    return " ".join(notices)
 
 
 def parse_events(html):
@@ -205,6 +218,7 @@ def _tick(store=None, manual=False, owner=None):
         response = session.get(EVENTS, timeout=HTTP_TIMEOUT)
         if not logged_in(response):
             if time.time() - last_failure < 600:
+                store.put("last_error", "login_cooldown")
                 return {"ok": False, "status": "login_cooldown"}
             try:
                 response = login(session, config["username"], config["password"])
@@ -233,6 +247,7 @@ def _tick(store=None, manual=False, owner=None):
         )
         if applied is None:
             return {"ok": True, "status": "superseded"}
+        store.put("verified_account", account_signature(config))
         sent = 0
         for notification in store.pending_notifications():
             if (
@@ -263,10 +278,13 @@ def _tick(store=None, manual=False, owner=None):
             "IUH_LOGIN_FORM_CHANGED",
             "IUH_CAPTCHA_UNREADABLE",
             "IUH_LOGIN_FAILED",
+            "IUH_INVALID_CREDENTIALS",
             "IUH_EVENT_TABLE_EMPTY_OR_CHANGED",
             "TELEGRAM_SEND_FAILED",
         }
         error = str(exc) if str(exc) in allowed else type(exc).__name__
+        if error == "IUH_INVALID_CREDENTIALS":
+            store.put("verified_account", "")
         store.put("last_error", error)
         return {"ok": False, "status": error}
     finally:

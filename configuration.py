@@ -1,9 +1,24 @@
 """Private account configuration and explicit opt-in state."""
 
 import os
+import hashlib
+import hmac
+import json
 
 from crypto import seal, unseal
 from store import Store
+
+
+def account_signature(config):
+    credentials = json.dumps([config.get("username"), config.get("password")]).encode()
+    return hmac.new(os.environ["DATA_ENCRYPTION_KEY"].encode(), credentials, hashlib.sha256).hexdigest()
+
+
+def account_verified(store, config=None):
+    config = config if config is not None else get_config(store)
+    return bool(config.get("username") and config.get("password")) and hmac.compare_digest(
+        store.get("verified_account", ""), account_signature(config)
+    )
 
 
 def get_config(store=None):

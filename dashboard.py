@@ -94,6 +94,7 @@ def load_benchmark():
 
 
 ERROR_MESSAGES = {
+    "IUH_INVALID_CREDENTIALS": "Sai tài khoản hoặc mật khẩu IUH. Anh kiểm tra và xác nhận lại nhé.",
     "IUH_LOGIN_FORM_CHANGED": "Trang đăng nhập IUH đã thay đổi. Kết nối cần được kiểm tra lại.",
     "IUH_CAPTCHA_UNREADABLE": "Chưa đọc được mã xác nhận đủ chắc chắn. Anh có thể thử lại sau.",
     "IUH_LOGIN_FAILED": "Chưa đăng nhập được IUH. Kiểm tra mật khẩu hoặc thử lại sau.",

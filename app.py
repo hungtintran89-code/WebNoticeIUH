@@ -24,7 +24,7 @@ from flask import (
 )
 from werkzeug.middleware.proxy_fix import ProxyFix
 
-from configuration import get_config
+from configuration import get_config, account_verified
 from crypto import seal
 from dashboard import activity_view, display_time, error_message, load_benchmark
 from store import Store, utc_now
@@ -163,6 +163,7 @@ def view_data():
         "username": config.get("username", os.getenv("IUH_USERNAME", "")),
         "account_ready": account_ready,
         "has_password": bool(config.get("password")),
+        "verified": account_verified(store, config),
         "bot_ready": bool(config.get("telegram_token")),
         "linked": linked,
         "chat_label": config.get("telegram_chat_label", "Telegram đã liên kết"),
@@ -243,7 +244,11 @@ def index():
                     seal(config), account_changed=bool(current.get("username")) and not same_account
                 )
                 wake()
-            if request.form.get("intent") == "subscribe":
+            if request.form.get("intent") == "verify":
+                store.put("manual_check_requested", "1")
+                wake()
+                flash("Đang xác nhận tài khoản bằng đăng nhập IUH. Kết quả sẽ tự cập nhật.", "info")
+            elif request.form.get("intent") == "subscribe":
                 if config.get("telegram_token") and config.get("telegram_chat_id"):
                     activate_notifications()
                 else:
@@ -265,6 +270,8 @@ def activate_notifications():
         flash("Nhận thông báo đang được bật.", "success")
     elif not config.get("username") or not config.get("password"):
         flash("Lưu tài khoản IUH trước khi bật nhận thông báo.", "error")
+    elif not account_verified(store, config):
+        flash("Anh xác nhận tài khoản IUH thành công trước khi nhận thông báo nhé.", "error")
     elif not config.get("telegram_token") or not config.get("telegram_chat_id"):
         flash("Anh cần liên kết Telegram trước khi nhận thông báo.", "error")
     else:
@@ -394,6 +401,7 @@ def api_status():
             "checking": data["checking"],
             "enabled": data["enabled"],
             "account_ready": data["account_ready"],
+            "verified": data["verified"],
             "last_error": data["last_error"],
             "last_check": display_time(data["last_check"]),
             "last_success": data["last_success"],
