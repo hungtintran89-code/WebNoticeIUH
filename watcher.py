@@ -13,6 +13,7 @@ from crypto import unseal, seal
 from configuration import get_config
 from store import Store, utc_now
 from telegram_api import send_message
+from email_api import send_email
 
 
 BASE = "https://doantn.iuh.edu.vn/"
@@ -190,8 +191,6 @@ def _tick(store=None, manual=False, owner=None):
     config = get_config(store)
     if not config.get("username") or not config.get("password"):
         return {"ok": False, "status": "not_configured"}
-    if enabled and (not config.get("telegram_token") or not config.get("telegram_chat_id")):
-        return {"ok": False, "status": "telegram_not_linked"}
     generation = store.get("config_generation", "0")
     store.put("last_check", utc_now())
     last_failure = float(store.get("last_login_failure", "0"))
@@ -242,19 +241,25 @@ def _tick(store=None, manual=False, owner=None):
                 break
             if owner and not store.renew_lease(owner):
                 break
-            item = notification["item"]
+            store.queue_subscriber_deliveries(notification["key"], notification["item"])
+            store.notification_sent(notification["key"])
+        for key, channel, address, item, attempts in store.due_deliveries():
+            if owner and not store.renew_lease(owner):
+                break
             message = (
                 f"IUH có hoạt động mới\n\n{item['title']}\n"
                 f"Điểm: {item['points']} | Hạn đăng ký: {item['deadline']}\n"
                 f"Trạng thái: {item['status']}\n{item['link']}"
             )
             try:
-                delivered = telegram_send(config["telegram_token"], config["telegram_chat_id"], message)
-                store.notification_sent(notification["key"], (delivered or {}).get("message_id", ""))
+                if channel == "telegram":
+                    telegram_send(config["telegram_token"], address, message)
+                else:
+                    send_email(address, "IUH có hoạt động mới", message)
+                store.complete_delivery(key, channel, address, True, attempts)
                 sent += 1
             except Exception:
-                store.notification_failed(notification["key"], notification["attempts"])
-                raise RuntimeError("TELEGRAM_SEND_FAILED") from None
+                store.complete_delivery(key, channel, address, False, attempts)
         status = "baseline" if applied["baseline_created"] else "checked" if enabled else "preview"
         return {"ok": True, "status": status, "count": len(items), "sent": sent}
     except Exception as exc:
