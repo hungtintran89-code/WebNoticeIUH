@@ -245,6 +245,7 @@ def index():
                 )
                 wake()
             if request.form.get("intent") == "verify":
+                store.put("cookies", "")
                 store.put("manual_check_requested", "1")
                 wake()
                 flash("Đang xác nhận tài khoản bằng đăng nhập IUH. Kết quả sẽ tự cập nhật.", "info")
