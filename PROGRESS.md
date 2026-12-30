@@ -1,5 +1,33 @@
 # Tiến độ — IUH Watch
 
+## Điều chỉnh tiếp: một nút đúng trạng thái, lưu cờ theo MSSV
+
+- **Đã hoàn tất và nạp trên localhost**: 62 test Python, 12 test trình duyệt, smoke OCR/HTTP đạt; đã kiểm tra đăng nhập IUH thật bằng profile mới. Cờ nhận cũ giữ nguyên. PR #1 được cập nhật theo từng commit, chưa merge.
+
+- Đang sửa: khách chưa xác nhận chỉ có hai ô và Xác nhận; xác nhận thành công ẩn nút này, hiện Nhận hoặc Hủy theo cờ DB.
+- Thêm bảng accounts: username, credentials mã hóa, notifications_enabled. Giữ cờ khi đăng nhập lại; chỉ thao tác nhận/hủy mới đổi cờ. Không tự biến ứng dụng thành dịch vụ nhiều người dùng đồng thời; worker hiện vẫn theo dõi cấu hình đang chọn.
+- Phiên trình duyệt mới không được tự coi là đã xác nhận chỉ vì máy chủ có tài khoản đã lưu.
+- Đã thêm bảng accounts và đồng bộ cờ nhận/hủy theo MSSV, kèm migration từ cấu hình cũ. Thêm xác nhận gắn với phiên trình duyệt; đang nối giao diện và kiểm thử.
+- Đã nối ẩn/hiện: phiên mới hai ô trống + Xác nhận; thành công ẩn Xác nhận, hiện Nhận/Hủy. Thông tin Telegram/danh sách chỉ hiện sau xác nhận. Đang kiểm thử hồi quy.
+- 62 test Python đã đạt, gồm lưu mật khẩu mã hóa/cờ độc lập theo MSSV, đăng nhập lại khôi phục lựa chọn và phiên mới không được dùng xác nhận có sẵn. Đang chạy 12 test trình duyệt.
+- Smoke OCR/HTTP đạt. Lần trình duyệt đầu 10/12 đạt; hai assertion cũ đòi hiện trạng thái tài khoản khi người dùng đang sửa MSSV đã được đổi cho đúng yêu cầu mới (lúc sửa chỉ hiện Xác nhận). Đang chạy lại.
+- Kết quả chạy lại: **12/12 test trình duyệt đạt**, 62 test Python đạt, smoke OCR/HTTP đạt. Đã sao lưu DB riêng trước migration và nạp server mới sau khi lượt quét cũ hoàn thành, không để lease mồ côi. Đang kiểm tra profile mới với tài khoản IUH thật.
+- Kiểm tra IUH thật đạt: profile mới ban đầu hai ô trống + Xác nhận; đăng nhập xong ẩn Xác nhận, chỉ hiện Hủy vì cờ nhận đã bật. Giữ nguyên lựa chọn. Bằng chứng riêng data/ui-verification/account-state-live.json và hai ảnh đã che dữ liệu. Đã sửa thêm ẩn lỗi/trạng thái nền của phiên chưa xác nhận và bỏ banner đang xác nhận khi hoàn tất; cập nhật assertion cũ theo việc ẩn trạng thái này.
+
+## Mốc mới: xác nhận tài khoản trước khi nhận tin
+
+- Hoàn tất luồng mới, PR #1 đang chờ review. Đã dùng form Xác nhận trên server mới để đăng nhập IUH thật lại: verified=true, đang nhận tin vẫn giữ nguyên, 1 hoạt động, không lỗi. 60 test Python và 10 test trình duyệt đạt. Đã xem ảnh mobile, phần Telegram đã liên kết chỉ còn nút gửi thử.
+- Sau lần restart giữa lượt quét, đã xác minh chỉ còn server mới và giải phóng đúng lease của server cũ đã dừng; kiểm tra thật sau đó thành công. Không xóa database hoặc cấu hình tài khoản.
+
+- Đang thực hiện trên nhánh feat/verify-account-first. Màn hình có nút Xác nhận tài khoản, thử đăng nhập thật trước khi cho nhận/hủy nhận.
+- Chỉ kết luận sai tài khoản/mật khẩu khi IUH báo rõ; lỗi captcha/mạng phải hiện đúng loại, có thử lại giới hạn.
+- Thu gọn phần Telegram, giữ Gửi tin thử; tăng độ đậm giao diện. Commit nhỏ liên tục, cuối mốc mở PR.
+- Checkpoint này mới ghi yêu cầu, chưa triển khai hoặc kiểm thử thay đổi mới.
+- Mốc backend: đã thêm dấu xác nhận gắn với đúng MSSV/mật khẩu, chặn bật nhận nếu chưa xác nhận, phân loại phản hồi sai thông tin và lỗi captcha riêng. Đang kiểm thử và nối giao diện; chưa coi bản mới hoàn tất.
+- Mốc giao diện: tách Xác nhận / Nhận / Hủy; ẩn phần Telegram đã liên kết và giữ nút gửi thử, màu xanh đậm hơn. Đang cập nhật test theo luồng mới.
+- Đã chạy 59 test Python đạt, có ca chặn nhận khi chưa xác nhận và xác nhận thành công không tự bật nhận. Đang chạy kiểm tra trình duyệt; thêm ca sai tài khoản rõ ràng rồi chạy lại nhóm liên quan.
+- Kết quả tiếp theo: 60/60 test Python và 10/10 test desktop/mobile đạt. Đã mở PR https://github.com/hungtintran89-code/WebNoticeIUH/pull/1 . Web local đã nạp giao diện mới; lượt nền IUH thật thành công. Bổ sung xóa cookie khi bấm Xác nhận để buộc kiểm tra lại thông tin đăng nhập, thay vì chỉ tái dùng phiên.
+
 > Cập nhật: **22:37 30/12/2026, giờ Việt Nam**.
 > Trạng thái: **luồng chức năng đã hoàn tất và đang theo dõi thật**. Telegram đã liên kết/gửi kiểm thử thành công; lượt chạy tự động đã xác nhận.
 > Sau mất điện: đọc file này và [Y_TUONG_CHINH.md](Y_TUONG_CHINH.md), rồi kiểm tra mã và tiến trình thực tế. Không giả định server còn chạy.

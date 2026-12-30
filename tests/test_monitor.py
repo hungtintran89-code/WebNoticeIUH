@@ -89,6 +89,26 @@ class MonitorFixture(unittest.TestCase):
 
 
 class MonitorTests(MonitorFixture):
+    def test_account_rows_keep_encrypted_credentials_and_independent_preferences(self):
+        self.assertTrue(self.store.account_subscription(self.config['username']))
+        other = {**self.config, 'username': '87654321', 'password': 'second-secret'}
+        self.store.save_configuration(seal(other), account_changed=True)
+        self.assertFalse(self.store.account_subscription(other['username']))
+        self.store.set_monitoring(True)
+        self.store.set_monitoring(False)
+        self.assertFalse(self.store.account_subscription(other['username']))
+        self.assertTrue(self.store.account_subscription(self.config['username']))
+        self.store.save_configuration(seal(self.config), account_changed=True)
+        fake = self.session_for([registration([event(1)])])
+        from watcher import tick
+        with patch('watcher.requests.Session', return_value=fake):
+            self.assertTrue(tick(manual=True)['ok'])
+        self.assertEqual(self.store.get('notifications_enabled'), '1')
+        with self.store.connect() as db:
+            encrypted = db.execute('SELECT credentials FROM accounts WHERE username=?', (self.config['username'],)).fetchone()[0]
+        self.assertNotIn(self.config['password'], encrypted)
+        self.assertEqual(unseal(encrypted)['password'], self.config['password'])
+
     def test_env_bootstrap_preserves_a_saved_account(self):
         from configuration import bootstrap_from_env, get_config
 
@@ -312,6 +332,8 @@ class WebAndPairingTests(MonitorFixture):
     def setUp(self):
         super().setUp()
         self.store.set_monitoring(False)
+        from configuration import account_signature
+        self.store.put("verified_account", account_signature(self.config))
         os.environ.setdefault("APP_SECRET_KEY", "test-secret-key-only")
         os.environ.setdefault("APP_ADMIN_PASSWORD", "test-admin-password")
         os.environ.setdefault("CRON_SECRET", "test-cron-secret")
@@ -323,6 +345,7 @@ class WebAndPairingTests(MonitorFixture):
         with self.client.session_transaction() as state:
             state["admin"] = True
             state["csrf"] = "test-csrf"
+            state["iuh_confirmed"] = account_signature(self.config)
 
     def test_enable_disable_and_csrf(self):
         self.assertEqual(self.client.post("/notifications/enable").status_code, 400)
@@ -333,6 +356,40 @@ class WebAndPairingTests(MonitorFixture):
             self.client.post("/notifications/enable", data={"csrf": "test-csrf"})
         send.assert_called_once()
         self.assertEqual(self.store.get("notifications_enabled"), "1")
+
+    def test_verify_only_queues_login_and_cannot_enable_until_success(self):
+        self.store.put("verified_account", "")
+        self.store.put("cookies", seal({"old": "session"}))
+        with patch("app.telegram_send") as send:
+            self.client.post("/notifications/enable", data={"csrf": "test-csrf"})
+            self.assertEqual(self.store.get("notifications_enabled"), "0")
+            response = self.client.post("/", data={"csrf": "test-csrf", "username": self.config["username"], "password": "", "intent": "verify"})
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(self.store.get("manual_check_requested"), "1")
+        self.assertEqual(self.store.get("cookies"), "")
+        self.assertFalse(self.client.get("/api/status").json["verified"])
+        send.assert_not_called()
+        from watcher import tick
+        fake = self.session_for([registration([event(1)])])
+        with patch("watcher.requests.Session", return_value=fake):
+            self.store.put("manual_check_requested", "0")
+            self.assertTrue(tick(manual=True)["ok"])
+        self.assertTrue(self.client.get("/api/status").json["verified"])
+        self.assertEqual(self.store.get("notifications_enabled"), "0")
+
+    def test_new_browser_cannot_reuse_server_confirmation_or_cancel_subscription(self):
+        self.store.set_monitoring(True)
+        visitor = self.module.app.test_client()
+        with visitor.session_transaction() as state:
+            state['admin'] = True
+            state['csrf'] = 'fresh-csrf'
+        data = visitor.get('/api/status').json
+        self.assertFalse(data['verified'])
+        self.assertFalse(data['enabled'])
+        html = visitor.get('/').get_data(as_text=True)
+        self.assertIn('value="" autocomplete="username"', html)
+        self.assertEqual(visitor.post('/notifications/disable', data={'csrf': 'fresh-csrf'}).status_code, 403)
+        self.assertEqual(self.store.get('notifications_enabled'), '1')
         self.client.post("/notifications/disable", data={"csrf": "test-csrf"})
         self.assertEqual(self.store.get("notifications_enabled"), "0")
 
@@ -416,7 +473,7 @@ class WebAndPairingTests(MonitorFixture):
         self.assertEqual(unseal(self.store.get("config"))["password"], "new-private-password")
         self.assertEqual(self.store.get("notifications_enabled"), "0")
         self.assertEqual(self.store.get("manual_check_requested"), "1")
-        self.assertTrue(self.client.get("/api/status").json["checking"])
+        self.assertFalse(self.client.get("/api/status").json["checking"])
 
     def test_enable_failure_does_not_opt_in(self):
         with patch("app.telegram_send", side_effect=TelegramError("forbidden")):

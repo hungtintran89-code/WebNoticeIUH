@@ -69,8 +69,9 @@ def main():
                 rejected = client.post(base + "/notifications/disable", timeout=10)
                 if rejected.status_code != 400:
                     raise RuntimeError("CSRF protection is missing")
-                accepted = client.post(base + "/notifications/disable", data={"csrf": csrf}, timeout=10)
-                accepted.raise_for_status()
+                unconfirmed = client.post(base + "/notifications/disable", data={"csrf": csrf}, timeout=10)
+                if unconfirmed.status_code != 403:
+                    raise RuntimeError("Unconfirmed visitor can change subscription")
                 state = client.get(base + "/api/status", timeout=10).json()
                 if state["enabled"] or state["count"] != 0:
                     raise RuntimeError("Unexpected smoke-test state")

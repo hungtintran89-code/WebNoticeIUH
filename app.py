@@ -24,7 +24,7 @@ from flask import (
 )
 from werkzeug.middleware.proxy_fix import ProxyFix
 
-from configuration import get_config
+from configuration import get_config, account_verified, account_signature
 from crypto import seal
 from dashboard import activity_view, display_time, error_message, load_benchmark
 from store import Store, utc_now
@@ -147,6 +147,12 @@ def view_data():
     worker_alive = time.time() - heartbeat < max(90, poll_seconds() * 3) or running
     account_ready = bool(config.get("username") and config.get("password"))
     linked = bool(config.get("telegram_token") and config.get("telegram_chat_id"))
+    signature = account_signature(config)
+    if session.get("iuh_pending") == signature and account_verified(store, config) and not (running or requested):
+        session["iuh_confirmed"] = signature
+        session.pop("iuh_pending", None)
+    verified = account_verified(store, config) and session.get("iuh_confirmed") == signature
+    submitted = verified or session.get("iuh_pending") == signature
     if running or requested:
         status, status_kind = "Đang kiểm tra IUH…", "working"
     elif not enabled:
@@ -160,24 +166,25 @@ def view_data():
     else:
         status, status_kind = "Đang theo dõi hoạt động mới", "active"
     return {
-        "username": config.get("username", os.getenv("IUH_USERNAME", "")),
+        "username": config.get("username", "") if submitted else "",
         "account_ready": account_ready,
-        "has_password": bool(config.get("password")),
+        "has_password": bool(config.get("password")) and verified,
+        "verified": verified,
         "bot_ready": bool(config.get("telegram_token")),
         "linked": linked,
         "chat_label": config.get("telegram_chat_label", "Telegram đã liên kết"),
-        "enabled": enabled,
+        "enabled": enabled if verified else False,
         "snapshot": snapshot,
         "activities": activities,
         "last_check": state.get("last_check"),
         "last_success": state.get("last_success"),
-        "last_error": error_message(state.get("last_error")),
+        "last_error": error_message(state.get("last_error")) if submitted else "",
         "telegram_tested_at": state.get("telegram_tested_at"),
         "last_notification": state.get("last_notification"),
         "counts": store.notification_counts(),
         "status": status,
         "status_kind": status_kind,
-        "checking": running or requested,
+        "checking": (running or requested) if submitted else False,
         "worker_alive": worker_alive,
         "interval": poll_seconds(),
         "pairing": pairing_state(store),
@@ -217,7 +224,8 @@ def index():
         current = get_config(store)
         username = request.form.get("username", "").strip()
         same_account = current.get("username") == username
-        password = request.form.get("password", "") or (current.get("password", "") if same_account else "")
+        may_reuse = session.get("iuh_confirmed") == account_signature(current)
+        password = request.form.get("password", "") or (current.get("password", "") if same_account and may_reuse else "")
         token = request.form.get("telegram_token", "").strip() or current.get("telegram_token", "")
         chat_id = request.form.get("telegram_chat_id", current.get("telegram_chat_id", "")).strip()
         if not username or not password:
@@ -243,7 +251,15 @@ def index():
                     seal(config), account_changed=bool(current.get("username")) and not same_account
                 )
                 wake()
-            if request.form.get("intent") == "subscribe":
+            if request.form.get("intent") == "verify":
+                session.pop("iuh_confirmed", None)
+                session["iuh_pending"] = account_signature(config)
+                store.put("verified_account", "")
+                store.put("cookies", "")
+                store.put("manual_check_requested", "1")
+                wake()
+                flash("Đang xác nhận tài khoản bằng đăng nhập IUH. Kết quả sẽ tự cập nhật.", "verify")
+            elif request.form.get("intent") == "subscribe":
                 if config.get("telegram_token") and config.get("telegram_chat_id"):
                     activate_notifications()
                 else:
@@ -261,10 +277,14 @@ def index():
 def activate_notifications():
     config = get_config(store)
     generation = store.get("config_generation", "0")
-    if store.get("notifications_enabled", "0") == "1":
+    if not account_verified(store, config) or session.get("iuh_confirmed") != account_signature(config):
+        flash("Anh xác nhận tài khoản IUH trước nhé.", "error")
+    elif store.get("notifications_enabled", "0") == "1":
         flash("Nhận thông báo đang được bật.", "success")
     elif not config.get("username") or not config.get("password"):
         flash("Lưu tài khoản IUH trước khi bật nhận thông báo.", "error")
+    elif not account_verified(store, config):
+        flash("Anh xác nhận tài khoản IUH thành công trước khi nhận thông báo nhé.", "error")
     elif not config.get("telegram_token") or not config.get("telegram_chat_id"):
         flash("Anh cần liên kết Telegram trước khi nhận thông báo.", "error")
     else:
@@ -298,6 +318,9 @@ def notifications_enable():
 @app.post("/notifications/disable")
 @admin_required
 def notifications_disable():
+    config = get_config(store)
+    if session.get("iuh_confirmed") != account_signature(config):
+        abort(403)
     store.set_monitoring(False)
     wake()
     flash("Đã dừng nhận thông báo. Khi bật lại, tool sẽ lấy mốc mới và không gửi dồn bài lúc tắt.", "success")
@@ -394,6 +417,7 @@ def api_status():
             "checking": data["checking"],
             "enabled": data["enabled"],
             "account_ready": data["account_ready"],
+            "verified": data["verified"],
             "last_error": data["last_error"],
             "last_check": display_time(data["last_check"]),
             "last_success": data["last_success"],

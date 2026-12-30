@@ -16,6 +16,11 @@
     const initiallyRequired = password.required;
     account.addEventListener('input', () => {
       accountDirty = true;
+      document.querySelector('[data-verify-action]')?.classList.remove('hidden');
+      document.querySelectorAll('[data-auth-only]').forEach(element => element.classList.add('hidden'));
+      document.querySelector('[data-notification-controls]')?.classList.add('hidden');
+      const verifiedLabel = document.querySelector('[data-verification-label]');
+      if (verifiedLabel) verifiedLabel.textContent = 'Xác nhận lại tài khoản sau khi chỉnh sửa';
       const button = account.querySelector('[data-enable-button]');
       if (button) button.disabled = false;
       password.required = initiallyRequired || username.value !== initialUsername;
@@ -65,15 +70,22 @@
       if (response.status === 401) { location.assign('/login'); return; }
       if (!response.ok) return;
       const state = await response.json();
+      if (!state.checking) document.querySelectorAll('.notice-verify').forEach(element => element.remove());
       const enable = document.querySelector('[data-enable-button]');
       const disable = document.querySelector('[data-disable-button]');
       const check = document.querySelector('[data-check-button]');
+      document.querySelector('[data-verify-action]')?.classList.toggle('hidden', state.verified && !accountDirty);
+      document.querySelectorAll('[data-auth-only]').forEach(element => element.classList.toggle('hidden', !state.verified || accountDirty));
+      document.querySelector('[data-notification-controls]')?.classList.toggle('hidden', !state.verified || accountDirty);
+      if (!accountDirty) text('[data-verification-label]', state.checking ? 'Đang đăng nhập IUH…' : '');
+      enable?.classList.toggle('hidden', state.enabled);
+      disable?.classList.toggle('hidden', !state.enabled);
       if (enable && !enable.form?.hasAttribute('aria-busy')) enable.disabled = state.enabled && !accountDirty;
       if (disable && !disable.form?.hasAttribute('aria-busy')) disable.disabled = !state.enabled;
       if (check && !check.form?.hasAttribute('aria-busy')) check.disabled = !state.account_ready || state.checking;
       text('[data-status-label]', state.status);
       const indicator = document.querySelector('[data-monitor-status]');
-      if (indicator) indicator.className = `monitor-status status-${state.status_kind}`;
+      if (indicator) indicator.className = `monitor-status status-${state.status_kind}${!state.verified || accountDirty ? ' hidden' : ''}`;
       text('[data-last-check]', state.last_check);
       text('[data-event-count]', state.count);
       text('[data-sent-count]', state.sent);

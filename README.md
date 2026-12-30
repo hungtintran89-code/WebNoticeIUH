@@ -29,13 +29,13 @@ py -m venv .venv
 
 1. Nhập MSSV, mật khẩu IUH. Nếu mật khẩu đã lưu thì để trống để giữ nguyên.
 2. Thiết lập Telegram một lần theo phần bên dưới.
-3. Bấm **Nhận thông báo**. Web lưu tài khoản và xác nhận nơi nhận; lần đọc đầu lấy các hoạt động hiện có làm mốc.
+3. Bấm **Xác nhận tài khoản**. Web thử đăng nhập IUH bằng captcha; khi thành công mới mở nút **Nhận thông báo**. Bấm nhận để bắt đầu; lần đọc đầu lấy các hoạt động hiện có làm mốc.
 4. Có ID hoạt động mới sau mốc thì tool lưu vào database và xếp hàng gửi Telegram.
-5. Bấm **Dừng nhận** khi không muốn nhận nữa. Bật lại sẽ lấy mốc mới, không gửi dồn bài xuất hiện lúc tắt.
+5. Khi đang nhận, web hiện **Hủy nhận thông báo**. Bấm hủy để dừng. Bật lại sẽ lấy mốc mới, không gửi dồn bài xuất hiện lúc tắt.
 
 Sửa MSSV cần nhập mật khẩu cho MSSV mới. Sửa cấu hình sẽ tạm dừng trước khi được xác nhận nhận tin lại. Bấm lại Nhận thông báo với thông tin không đổi không reset mốc đang theo dõi.
 
-Khi chưa liên kết Telegram, nút Nhận thông báo vẫn lưu tài khoản và yêu cầu đọc IUH ngay để anh xem danh sách. Nhận tin vẫn tắt cho đến khi liên kết Telegram và xác nhận bật.
+Nút Xác nhận tài khoản hoạt động cả khi chưa liên kết Telegram. Nhận tin vẫn tắt cho đến khi tài khoản được xác nhận, Telegram được liên kết và anh chủ động bấm Nhận thông báo.
 
 Phần **Hoạt động đã lưu** có thể mở để xem danh sách và bấm **Kiểm tra IUH** thủ công. Kiểm tra thủ công khi đang dừng chỉ cập nhật danh sách, không tự bật nhận tin.
 
@@ -54,6 +54,8 @@ Liên kết Start hết hạn sau 10 phút. Tool không tự xóa webhook của 
 
 - SQLite mặc định: `data/watch.sqlite3`. PostgreSQL: đặt `DATABASE_URL`.
 - `events`: danh sách hiện tại và dữ liệu hoạt động; `seen`: các ID đã gặp; `notification_outbox`: tin chờ/đã gửi/đã hủy; `settings`: cấu hình và trạng thái.
+- `accounts`: mỗi MSSV có một dòng gồm `username`, `credentials` (MSSV/mật khẩu được mã hóa) và `notifications_enabled` (0/1). Nút Nhận/Hủy cập nhật cờ này; đăng nhập lại đọc lại lựa chọn đã lưu. Dữ liệu cấu hình cũ được chuyển tự động vào bảng khi mở database.
+- Phiên trình duyệt mới bắt đầu với hai ô trống và Xác nhận. Xác nhận thành công thì ẩn nút Xác nhận, hiện Nhận hoặc Hủy theo trạng thái. Đây vẫn là web cá nhân với một cấu hình được worker chọn theo dõi tại một thời điểm; bảng accounts lưu lựa chọn theo MSSV, chưa phải hệ thống nhiều người dùng đồng thời.
 - ID popup/đường dẫn được dùng để so sánh. Thay tên hoặc số người đăng ký không tạo thông báo mới cho cùng một ID.
 - Danh sách và hàng đợi được lưu cùng giao dịch. Tin lỗi được giữ để thử lại, có khoảng chờ tăng dần.
 - Khóa database phối hợp web worker, worker riêng và cron; trạng thái cấu hình được kiểm tra lại trước khi ghi/gửi.
