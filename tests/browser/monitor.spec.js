@@ -21,6 +21,30 @@ test('opens directly to a readable form without horizontal overflow', async ({ p
   await expect(page.locator('#password')).toHaveAttribute('type', 'text');
 });
 
+test('fresh visitor sees only confirmation, then the saved subscription chooses the action', async ({ page }) => {
+  await page.request.get('/__test/reset?fresh=1&subscribed=1');
+  await page.goto('/');
+  await expect(page.locator('#username')).toHaveValue('');
+  await expect(page.locator('#password')).toHaveValue('');
+  await expect(page.locator('[data-account-form] button[type=submit]')).toBeVisible();
+  await expect(page.locator('[data-notification-controls]')).not.toBeVisible();
+  await expect(page.locator('.telegram-test-only')).not.toBeVisible();
+  await page.locator('#username').fill('00000000');
+  await page.locator('#password').fill('browser-pass');
+  await page.locator('[data-account-form] button[type=submit]').click();
+  const csrf = await page.locator('meta[name="csrf-token"]').getAttribute('content');
+  await page.request.post('/__test/run?manual=1', {headers: {'X-CSRF-Token': csrf}});
+  await expect(page.locator('[data-verify-action]')).not.toBeVisible();
+  await expect(page.locator('[data-enable-button]')).not.toBeVisible();
+  await expect(page.locator('[data-disable-button]')).toBeVisible();
+  await page.reload();
+  await expect(page.locator('[data-disable-button]')).toBeVisible();
+  await page.locator('[data-disable-button]').click();
+  await expect(page.locator('[data-enable-button]')).toBeVisible();
+  await expect(page.locator('[data-disable-button]')).not.toBeVisible();
+  await expect(page.locator('[data-verify-action]')).not.toBeVisible();
+});
+
 test('new event sends once; pause and resume skip the paused backlog', async ({ page }) => {
   await page.getByRole('button', { name: 'Nhận thông báo', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Hủy nhận thông báo', exact: true })).toBeEnabled();
@@ -61,14 +85,17 @@ test('account can read IUH before Telegram setup and check button recovers after
   await page.request.get('/__test/reset?no_bot=1');
   await page.goto('/');
   await expect(page.locator('[data-notification-controls]')).not.toBeVisible();
+  await page.locator('#username').fill('00000000');
+  await page.locator('#password').fill('browser-pass');
   await page.locator('[data-account-form] button[type=submit]').click();
-  await expect(page.getByText('Đang kiểm tra IUH…', { exact: true })).toBeVisible();
-  await page.locator('#activities > summary').click();
+  await expect(page.locator('[data-verification-label]')).toHaveText('Đang đăng nhập IUH…');
   const check = page.getByRole('button', { name: 'Kiểm tra IUH', exact: false });
-  await expect(check).toBeDisabled();
+  await expect(page.locator('#activities')).not.toBeVisible();
   const csrf = await page.locator('meta[name="csrf-token"]').getAttribute('content');
   await page.request.post('/__test/run?manual=1', { headers: { 'X-CSRF-Token': csrf } });
   await expect(page.getByText('Chưa bật nhận thông báo', { exact: true })).toBeVisible();
+  await expect(page.locator('[data-verify-action]')).not.toBeVisible();
+  await page.locator('#activities > summary').click();
   await expect(check).toBeEnabled();
   const state = await (await page.request.get('/__test/state')).json();
   expect(state.enabled).toBe(false);

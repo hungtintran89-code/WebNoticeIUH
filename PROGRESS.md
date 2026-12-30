@@ -7,6 +7,7 @@
 - Phiên trình duyệt mới không được tự coi là đã xác nhận chỉ vì máy chủ có tài khoản đã lưu.
 - Đã thêm bảng accounts và đồng bộ cờ nhận/hủy theo MSSV, kèm migration từ cấu hình cũ. Thêm xác nhận gắn với phiên trình duyệt; đang nối giao diện và kiểm thử.
 - Đã nối ẩn/hiện: phiên mới hai ô trống + Xác nhận; thành công ẩn Xác nhận, hiện Nhận/Hủy. Thông tin Telegram/danh sách chỉ hiện sau xác nhận. Đang kiểm thử hồi quy.
+- 62 test Python đã đạt, gồm lưu mật khẩu mã hóa/cờ độc lập theo MSSV, đăng nhập lại khôi phục lựa chọn và phiên mới không được dùng xác nhận có sẵn. Đang chạy 12 test trình duyệt.
 
 ## Mốc mới: xác nhận tài khoản trước khi nhận tin
 

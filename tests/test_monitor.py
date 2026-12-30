@@ -89,6 +89,26 @@ class MonitorFixture(unittest.TestCase):
 
 
 class MonitorTests(MonitorFixture):
+    def test_account_rows_keep_encrypted_credentials_and_independent_preferences(self):
+        self.assertTrue(self.store.account_subscription(self.config['username']))
+        other = {**self.config, 'username': '87654321', 'password': 'second-secret'}
+        self.store.save_configuration(seal(other), account_changed=True)
+        self.assertFalse(self.store.account_subscription(other['username']))
+        self.store.set_monitoring(True)
+        self.store.set_monitoring(False)
+        self.assertFalse(self.store.account_subscription(other['username']))
+        self.assertTrue(self.store.account_subscription(self.config['username']))
+        self.store.save_configuration(seal(self.config), account_changed=True)
+        fake = self.session_for([registration([event(1)])])
+        from watcher import tick
+        with patch('watcher.requests.Session', return_value=fake):
+            self.assertTrue(tick(manual=True)['ok'])
+        self.assertEqual(self.store.get('notifications_enabled'), '1')
+        with self.store.connect() as db:
+            encrypted = db.execute('SELECT credentials FROM accounts WHERE username=?', (self.config['username'],)).fetchone()[0]
+        self.assertNotIn(self.config['password'], encrypted)
+        self.assertEqual(unseal(encrypted)['password'], self.config['password'])
+
     def test_env_bootstrap_preserves_a_saved_account(self):
         from configuration import bootstrap_from_env, get_config
 
@@ -325,6 +345,7 @@ class WebAndPairingTests(MonitorFixture):
         with self.client.session_transaction() as state:
             state["admin"] = True
             state["csrf"] = "test-csrf"
+            state["iuh_confirmed"] = account_signature(self.config)
 
     def test_enable_disable_and_csrf(self):
         self.assertEqual(self.client.post("/notifications/enable").status_code, 400)
@@ -351,9 +372,24 @@ class WebAndPairingTests(MonitorFixture):
         from watcher import tick
         fake = self.session_for([registration([event(1)])])
         with patch("watcher.requests.Session", return_value=fake):
+            self.store.put("manual_check_requested", "0")
             self.assertTrue(tick(manual=True)["ok"])
         self.assertTrue(self.client.get("/api/status").json["verified"])
         self.assertEqual(self.store.get("notifications_enabled"), "0")
+
+    def test_new_browser_cannot_reuse_server_confirmation_or_cancel_subscription(self):
+        self.store.set_monitoring(True)
+        visitor = self.module.app.test_client()
+        with visitor.session_transaction() as state:
+            state['admin'] = True
+            state['csrf'] = 'fresh-csrf'
+        data = visitor.get('/api/status').json
+        self.assertFalse(data['verified'])
+        self.assertFalse(data['enabled'])
+        html = visitor.get('/').get_data(as_text=True)
+        self.assertIn('value="" autocomplete="username"', html)
+        self.assertEqual(visitor.post('/notifications/disable', data={'csrf': 'fresh-csrf'}).status_code, 403)
+        self.assertEqual(self.store.get('notifications_enabled'), '1')
         self.client.post("/notifications/disable", data={"csrf": "test-csrf"})
         self.assertEqual(self.store.get("notifications_enabled"), "0")
 

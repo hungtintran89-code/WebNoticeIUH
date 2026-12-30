@@ -34,7 +34,7 @@ os.environ.update(
 
 import app as site
 from crypto import seal
-from flask import jsonify, request
+from flask import jsonify, request, session
 import telegram_link
 import watcher
 
@@ -147,6 +147,12 @@ def reset():
     site.store.put("manual_check_requested", "0")
     from configuration import account_signature, get_config
     site.store.put("verified_account", "" if request.args.get("no_bot") else account_signature(get_config(site.store)))
+    session.pop('iuh_pending', None)
+    session.pop('iuh_confirmed', None)
+    if not request.args.get('no_bot') and not request.args.get('fresh'):
+        session['iuh_confirmed'] = account_signature(get_config(site.store))
+    if request.args.get('subscribed'):
+        site.store.set_monitoring(True)
     return jsonify({"ok": True})
 
 
