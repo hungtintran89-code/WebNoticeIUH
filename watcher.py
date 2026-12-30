@@ -246,6 +246,8 @@ def _tick(store=None, manual=False, owner=None):
         for key, channel, address, item, attempts in store.due_deliveries():
             if owner and not store.renew_lease(owner):
                 break
+            if not store.subscriber_enabled(channel, address):
+                continue
             message = (
                 f"IUH có hoạt động mới\n\n{item['title']}\n"
                 f"Điểm: {item['points']} | Hạn đăng ký: {item['deadline']}\n"

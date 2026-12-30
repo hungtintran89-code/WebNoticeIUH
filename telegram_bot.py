@@ -1,5 +1,6 @@
 """Telegram /start and /stop control individual subscriptions."""
 
+import hashlib
 import time
 
 from configuration import get_config
@@ -12,17 +13,18 @@ def bot_token(store):
 
 
 def bot_username(store):
-    cached = store.get("public_bot_username", "")
-    if cached:
-        return cached
     token = bot_token(store)
+    fingerprint = hashlib.sha256(token.encode()).hexdigest() if token else ""
+    cached = store.get("public_bot_username", "")
+    if cached and store.get("public_bot_token_hash", "") == fingerprint:
+        return cached
     if not token:
         return ""
     try:
         name = call(token, "getMe").get("username", "")
     except TelegramError:
         return ""
-    store.put("public_bot_username", name)
+    store.put_many({"public_bot_username": name, "public_bot_token_hash": fingerprint})
     return name
 
 
@@ -31,6 +33,9 @@ def poll_commands(store=None):
     token = bot_token(store)
     if not token:
         return
+    fingerprint = hashlib.sha256(token.encode()).hexdigest()
+    if store.get("bot_update_token_hash", "") != fingerprint:
+        store.put_many({"bot_update_token_hash": fingerprint, "bot_update_offset": "0", "bot_listener_started": str(int(time.time()))})
     started = int(store.get("bot_listener_started", "0"))
     if not started:
         started = int(time.time())

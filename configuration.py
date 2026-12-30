@@ -10,10 +10,11 @@ def get_config(store=None):
     store = store or Store()
     encrypted = store.get("config")
     config = unseal(encrypted) if encrypted else {}
-    if not config.get("telegram_token"):
-        config["telegram_token"] = os.getenv("TELEGRAM_BOT_TOKEN", "").strip()
-        if not config.get("telegram_chat_id"):
-            config["telegram_chat_id"] = os.getenv("TELEGRAM_CHAT_ID", "").strip()
+    configured_token = os.getenv("TELEGRAM_BOT_TOKEN", "").strip()
+    if configured_token:
+        config["telegram_token"] = configured_token
+    if not config.get("telegram_chat_id"):
+        config["telegram_chat_id"] = os.getenv("TELEGRAM_CHAT_ID", "").strip()
     return config
 
 
