@@ -1,33 +1,54 @@
 {% extends "base.html" %}
-{% from "components.html" import icon, password_field %}
-{% block title %}IUH Watch · Nhận thông báo hoạt động{% endblock %}
-{% block body_class %}simple-page{% endblock %}
+{% block title %}Nhận thông báo IUH · IUH Watch{% endblock %}
+{% block body_class %}subscribe-page{% endblock %}
 {% block content %}
-<div data-monitor data-snapshot-version="{{ snapshot_version }}">
-  <div class="simple-heading"><h1>Có bài mới, Telegram báo.</h1><p>Theo dõi mục <strong>Đăng ký tham gia</strong> trên cổng IUH.</p></div>
-  <section class="simple-card" aria-labelledby="account-title">
-    <div class="simple-card-heading"><h2 id="account-title">Tài khoản IUH</h2><div class="monitor-status status-{{ status_kind }}" data-monitor-status role="status"><span class="status-dot"></span><span data-status-label>{{ status }}</span></div></div>
-    <form method="post" action="{{ url_for('index') }}" data-loading data-loading-text="Đang xác nhận…" data-account-form>
-      <input type="hidden" name="csrf" value="{{ csrf() }}"><input type="hidden" name="intent" value="subscribe">
-      <div class="simple-fields"><div class="field"><label for="username">Mã số sinh viên</label><input id="username" name="username" value="{{ username }}" autocomplete="username" inputmode="numeric" pattern="[0-9]+" required placeholder="Nhập MSSV"></div>{{ password_field('password', 'Mật khẩu IUH', 'Đã lưu · nhập nếu muốn đổi' if has_password else 'Nhập mật khẩu IUH', not has_password, 'new-password') }}</div>
-      <div class="simple-actions"><button class="button button-primary" type="submit" data-enable-button {% if enabled %}disabled{% endif %}>{{ icon('bell') }}<span>Nhận thông báo</span></button><button class="button button-secondary" form="stop-notifications" type="submit" data-disable-button {% if not enabled %}disabled{% endif %}>Dừng nhận</button></div>
-    </form>
-    <form id="stop-notifications" method="post" action="{{ url_for('notifications_disable') }}" data-loading><input type="hidden" name="csrf" value="{{ csrf() }}"></form>
-    <p class="simple-hint">Chỉ báo bài mới sau khi bật. Dừng rồi bật lại sẽ lấy mốc mới, không gửi dồn bài cũ.</p>
-    <div class="error-banner {% if not last_error %}hidden{% endif %}" data-check-error role="alert">{{ icon('warning-circle') }}<span>{{ last_error }}</span></div>
-    <div class="simple-telegram" id="telegram">
-      <div class="simple-telegram-heading"><span>{{ icon('paper-plane-tilt') }}Telegram</span><span class="telegram-state">{{ 'Đã liên kết' if linked else 'Thiết lập một lần' }}</span></div>
-      {% if linked %}
-      <div class="linked-row"><span>{{ chat_label }}</span><form method="post" action="{{ url_for('telegram_test') }}" data-loading><input type="hidden" name="csrf" value="{{ csrf() }}"><button class="text-link" type="submit">Gửi tin thử {{ icon('arrow-up-right') }}</button></form></div>
-      {% elif pairing %}
-      <div class="compact-pairing" data-pairing><a class="button button-secondary" href="{{ pairing.url }}" target="_blank" rel="noopener noreferrer">Mở Telegram và bấm Start {{ icon('arrow-up-right') }}</a><p data-pairing-status role="status">Đang chờ anh bấm Start trong bot…</p></div>
-      {% elif bot_ready %}
-      <form method="post" action="{{ url_for('telegram_link_start') }}" data-loading data-loading-text="Đang tạo liên kết…"><input type="hidden" name="csrf" value="{{ csrf() }}"><button class="button button-secondary" type="submit">Liên kết Telegram {{ icon('arrow-up-right') }}</button></form>
-      {% endif %}
-      <details class="simple-bot-settings" {% if not bot_ready %}open{% endif %}><summary>{{ 'Đổi bot hoặc nơi nhận' if bot_ready else 'Kết nối bot Telegram' }} {{ icon('caret-down') }}</summary><div><p>Lấy token từ <a href="https://t.me/BotFather" target="_blank" rel="noopener noreferrer">@BotFather</a> bằng lệnh <code>/newbot</code>, rồi dán vào đây.</p><form method="post" action="{{ url_for('telegram_bot') }}" data-loading data-loading-text="Đang kết nối…"><input type="hidden" name="csrf" value="{{ csrf() }}">{{ password_field('telegram_token', 'Bot token', 'Token được BotFather cấp', true, 'off') }}<button class="button button-secondary" type="submit">Lưu bot Telegram</button></form>{% if bot_ready %}<form method="post" action="{{ url_for('telegram_link_start') }}" data-loading><input type="hidden" name="csrf" value="{{ csrf() }}"><button type="submit" class="text-link">Tạo liên kết nhận tin mới {{ icon('arrow-right') }}</button></form>{% endif %}</div></details>
-    </div>
+<div class="subscribe-intro">
+  <p class="eyebrow">IUH WATCH · ĐĂNG KÝ TỰ NGUYỆN</p>
+  <h1>Có hoạt động mới.<br><em>Bạn biết ngay.</em></h1>
+  <p>Chọn một kênh nhận tin. Khi mục Đăng ký tham gia có hoạt động mới, chúng tôi gửi cùng một thông báo tới mọi người đã đăng ký.</p>
+</div>
+<div class="subscribe-grid">
+  <section class="channel-card telegram-card" aria-labelledby="telegram-title">
+    <div class="channel-heading"><span class="channel-mark">↗</span><span>01 / TELEGRAM</span></div>
+    <h2 id="telegram-title">Nhận qua Telegram</h2>
+    <p>Chỉ cần mở bot và bấm Start. Bạn có thể gửi <code>/stop</code> trong bot để hủy bất cứ lúc nào.</p>
+    {% if bot_username %}
+    <a class="channel-action telegram-action" href="https://t.me/{{ bot_username }}?start=iuh_watch" target="_blank" rel="noopener noreferrer">Mở bot và nhận thông báo <span aria-hidden="true">↗</span></a>
+    <div class="channel-foot">Bot sẽ xác nhận ngay trong cuộc trò chuyện.</div>
+    {% else %}
+    <div class="channel-unavailable">Bot đang được cấu hình. Vui lòng quay lại sau.</div>
+    {% endif %}
   </section>
-  <details class="saved-activities" id="activities"><summary><span>Hoạt động đã lưu <span class="count-label" data-event-count>{{ activities|length }}</span></span>{{ icon('caret-down') }}</summary><section class="panel events-panel"><div class="saved-actions"><span><strong data-sent-count>{{ counts.get('sent', 0) }}</strong> bài mới đã gửi <span aria-hidden="true">·</span> <strong data-pending-count>{{ counts.get('pending', 0) }}</strong> đang chờ</span><form method="post" action="{{ url_for('check_now') }}" data-loading><input type="hidden" name="csrf" value="{{ csrf() }}"><button class="text-link" type="submit" data-check-button {% if not account_ready or checking %}disabled{% endif %}>{{ icon('arrows-clockwise') }}Kiểm tra IUH</button></form></div><div data-events>{% include "_activities.html" %}</div></section></details>
-  <p class="simple-last-check">Lần kiểm tra: <time data-last-check>{{ last_check|display_time }}</time><span>Kiểm tra khoảng mỗi {{ interval }} giây khi bật nhận tin.</span></p>
+  <section class="channel-card email-card" aria-labelledby="email-title">
+    <div class="channel-heading"><span class="channel-mark">✉</span><span>02 / EMAIL</span></div>
+    <h2 id="email-title">Nhận qua Email</h2>
+    <p>Nhập địa chỉ email. Mã 6 số giúp xác nhận đúng hộp thư trước khi bật hoặc hủy nhận tin.</p>
+    {% if email %}
+    <div class="verified-address">Email đã xác nhận: <strong>{{ email }}</strong></div>
+    {% if subscribed %}
+    <div class="subscribed-state">Đang nhận thông báo mới</div>
+    <form method="post" action="{{ url_for('email_cancel') }}">
+      <input type="hidden" name="csrf" value="{{ csrf() }}">
+      <button class="channel-action cancel-action" type="submit">Hủy nhận qua Email <span aria-hidden="true">→</span></button>
+    </form>
+    {% endif %}
+    {% endif %}
+    {% if code_pending %}
+    <form method="post" action="{{ url_for('email_confirm') }}" class="email-form">
+      <input type="hidden" name="csrf" value="{{ csrf() }}">
+      <label for="email-code">Mã đã gửi đến {{ code_pending }}</label>
+      <input id="email-code" name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" minlength="6" maxlength="6" placeholder="Nhập 6 chữ số" required>
+      <button class="channel-action email-action" type="submit">Xác nhận mã <span aria-hidden="true">→</span></button>
+    </form>
+    {% else %}
+    <form method="post" action="{{ url_for('email_request') }}" class="email-form">
+      <input type="hidden" name="csrf" value="{{ csrf() }}">
+      <label for="recipient-email">Địa chỉ Email nhận thông báo</label>
+      <input id="recipient-email" type="email" name="email" autocomplete="email" placeholder="ban@example.com" required>
+      <button class="channel-action email-action" type="submit">{{ 'Đổi email' if email else 'Gửi mã xác nhận' }} <span aria-hidden="true">→</span></button>
+    </form>
+    {% endif %}
+    <div class="channel-foot">Không cần tài khoản hay mật khẩu IUH để đăng ký.</div>
+  </section>
 </div>
 {% endblock %}
