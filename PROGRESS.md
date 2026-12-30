@@ -1,7 +1,7 @@
 # Tiến độ — IUH Watch
 
-> Cập nhật: **22:17 30/12/2026, giờ Việt Nam**.
-> Trạng thái: **đang làm**; còn xác minh Telegram thật và push/CI trên GitHub.
+> Cập nhật: **22:20 30/12/2026, giờ Việt Nam**.
+> Trạng thái: **đã push và CI xanh**; còn xác minh Telegram thật.
 > Sau mất điện: đọc file này và [Y_TUONG_CHINH.md](Y_TUONG_CHINH.md), rồi kiểm tra mã và tiến trình thực tế. Không giả định server còn chạy.
 
 ## Yêu cầu đã chốt
@@ -48,7 +48,9 @@
 ## Git và việc còn lại
 
 - Đã khởi tạo nhánh main, remote origin đúng repo. .env, data/, database, môi trường ảo và log bị Git bỏ qua.
-- Đang chuẩn bị commit đầu tiên và push. Chưa xác nhận GitHub Actions cho đến khi có run thực tế.
+- Đã commit và push bản đầu tiên: `90282ff` — `feat: add minimal IUH notice watcher and core CI`.
+- GitHub Actions đã chạy thật trên Ubuntu/Python 3.13: **một job thành công, tất cả bước đạt**, gồm test nghiệp vụ và nạp hai mô hình OCR. [Run 52779144716](https://github.com/hungtintran89-code/WebNoticeIUH/actions/runs/52779144716).
+- GitHub cảnh báo mô hình common.onnx lớn hơn mức khuyến nghị 50 MB; push vẫn thành công. Không đổi cách tải mô hình trong mốc này.
 - **Thiếu cấu hình Telegram thật**: chưa xác minh tin thử đến đúng người nhận. Điền TELEGRAM_BOT_TOKEN trong .env hoặc web; liên kết Start hoặc đặt TELEGRAM_CHAT_ID. Không gửi token trong chat.
 - Khi có bot: xác minh nơi nhận, gửi tin ghi rõ kiểm thử; giữ riêng dữ liệu giả với hoạt động IUH thật.
 - Không đánh dấu toàn bộ task xong khi Telegram thật chưa được xác minh.
@@ -88,3 +90,4 @@ cd C:\TaiLieuHoc\Project\ToolReadCaptcha
 | 30/12/2026, 21:45 | Tạo tài liệu ý tưởng/tiến độ; thu gọn web theo yêu cầu |
 | 30/12/2026, sau 22:08 | 57 test, smoke OCR/HTTP đạt; giảm CI theo phản hồi mới |
 | 30/12/2026, 22:13 | Đăng nhập mới IUH thành công; 6 test trình duyệt đạt |
+| 30/12/2026, 22:20 | Push 90282ff thành công; CI một job xanh trên GitHub; kiểm tra lại cấu hình Telegram vẫn trống |
