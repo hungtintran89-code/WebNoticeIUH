@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+{% from "components.html" import icon, password_field %}
+{% block title %}Đăng nhập · IUH Watch{% endblock %}
+{% block body_class %}login-page{% endblock %}
+{% block content %}
+<div class="login-layout">
+  <section class="login-story" aria-labelledby="story-title">
+    <div class="eyebrow"><span class="tiny-square"></span> MỘT GÓC NHỎ CHO ĐỜI SỐNG SINH VIÊN</div>
+    <h1 id="story-title">Hoạt động mới,<br>đến <em>đúng nơi.</em></h1>
+    <p class="login-description">Theo dõi hoạt động IUH và nhận thông báo qua Telegram. Để bạn dành thời gian cho những điều khác.</p>
+    <div class="connection-illustration" aria-hidden="true">
+      <div class="illustration-topline"><span class="illustration-label">KẾT NỐI NHỎ, ÍCH LỢI LỚN</span><span class="illustration-dots"><i></i><i></i><i></i></span></div>
+      <div class="illustration-flow">
+        <div class="flow-node flow-school">{{ icon('student') }}<span>IUH</span></div><div class="flow-line"><span></span></div>
+        <div class="flow-node flow-watch"><span class="mini-mark"><i></i><i></i><i></i><i></i></span><span>Watch</span></div><div class="flow-line"><span></span></div>
+        <div class="flow-node flow-telegram">{{ icon('paper-plane-tilt') }}<span>Telegram</span></div>
+      </div>
+      <div class="illustration-note">{{ icon('bell') }}<div><strong>Một thông báo. Đủ thông tin.</strong><p>Hoạt động, thời hạn và điểm tích lũy.</p></div><span class="note-check">{{ icon('check') }}</span></div>
+    </div>
+    <p class="story-footnote"><span class="status-dot"></span> Dữ liệu của bạn. Không gian của bạn.</p>
+  </section>
+  <section class="login-form-section" aria-labelledby="login-title">
+    <div class="login-form-icon">{{ icon('lock-key') }}</div>
+    <p class="section-kicker">BẮT ĐẦU TỪ ĐÂY</p>
+    <h2 id="login-title">Chào mừng trở lại.</h2>
+    <p class="muted login-form-description">Nhập mật khẩu quản trị để mở<br class="desktop-break"> không gian theo dõi của bạn.</p>
+    <form method="post" action="{{ url_for('login_page') }}" data-loading data-loading-text="Đang mở không gian…">
+      <input type="hidden" name="csrf" value="{{ csrf() }}">
+      {{ password_field('admin_password', 'Mật khẩu quản trị', 'Nhập mật khẩu của bạn', true, 'current-password') }}
+      <button class="button button-primary login-submit" type="submit"><span>Vào bảng điều khiển</span>{{ icon('arrow-right') }}</button>
+    </form>
+    <details class="login-help"><summary>Tìm mật khẩu ở đâu? {{ icon('caret-down') }}</summary><p>Anh có thể xem giá trị <code>APP_ADMIN_PASSWORD</code> trong tệp <code>.env</code> của tool.</p></details>
+    <div class="login-private">{{ icon('shield-check') }}<span>Thông tin kết nối được lưu riêng và mã hóa.</span></div>
+  </section>
+</div>
+{% endblock %}

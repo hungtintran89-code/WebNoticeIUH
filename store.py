@@ -1,0 +1,333 @@
+"""Small durable store. DATABASE_URL enables PostgreSQL; local runs use SQLite."""
+
+import os
+import json
+import sqlite3
+import time
+from contextlib import contextmanager
+from datetime import datetime, UTC
+from pathlib import Path
+
+
+def utc_now():
+    return datetime.now(UTC).isoformat(timespec="seconds")
+
+
+class Store:
+    def __init__(self):
+        self.url = os.getenv("DATABASE_URL", "")
+        self.pg = self.url.startswith(("postgres://", "postgresql://"))
+        if not self.pg:
+            self.path = Path(os.getenv("SQLITE_PATH", "data/watch.sqlite3"))
+            self.path.parent.mkdir(parents=True, exist_ok=True)
+        self._init()
+
+    @contextmanager
+    def connect(self):
+        if self.pg:
+            import psycopg
+
+            connection = psycopg.connect(self.url, connect_timeout=10, sslmode="require")
+        else:
+            connection = sqlite3.connect(self.path, timeout=10)
+        try:
+            yield connection
+            connection.commit()
+        except Exception:
+            connection.rollback()
+            raise
+        finally:
+            connection.close()
+
+    def sql(self, statement):
+        return statement if self.pg else statement.replace("%s", "?")
+
+    def _init(self):
+        with self.connect() as db:
+            db.execute("CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL)")
+            db.execute(
+                "CREATE TABLE IF NOT EXISTS seen (key TEXT PRIMARY KEY, title TEXT NOT NULL, first_seen TEXT NOT NULL)"
+            )
+            db.execute(
+                "CREATE TABLE IF NOT EXISTS events (key TEXT PRIMARY KEY, payload TEXT NOT NULL, first_seen TEXT NOT NULL, last_seen TEXT NOT NULL, active INTEGER NOT NULL, position INTEGER NOT NULL)"
+            )
+            db.execute(
+                "CREATE TABLE IF NOT EXISTS notification_outbox (event_key TEXT PRIMARY KEY, payload TEXT NOT NULL, status TEXT NOT NULL, attempts INTEGER NOT NULL, next_attempt DOUBLE PRECISION NOT NULL, sent_at TEXT, message_id TEXT)"
+            )
+            for key, value in (("config_generation", "0"), ("notifications_enabled", "0")):
+                db.execute(
+                    self.sql("INSERT INTO settings(key,value) VALUES (%s,%s) ON CONFLICT(key) DO NOTHING"),
+                    (key, value),
+                )
+
+    def _lock_configuration(self, db):
+        # A harmless write serializes revisions on SQLite and locks the row on PG.
+        db.execute("UPDATE settings SET value=value WHERE key='config_generation'")
+
+    def _put(self, db, key, value):
+        db.execute(
+            self.sql(
+                "INSERT INTO settings(key,value) VALUES (%s,%s) ON CONFLICT(key) DO UPDATE SET value=excluded.value"
+            ),
+            (key, str(value)),
+        )
+
+    def _get(self, db, key, default=None):
+        row = db.execute(self.sql("SELECT value FROM settings WHERE key=%s"), (key,)).fetchone()
+        return row[0] if row else default
+
+    def get(self, key, default=None):
+        with self.connect() as db:
+            row = db.execute(self.sql("SELECT value FROM settings WHERE key=%s"), (key,)).fetchone()
+        return row[0] if row else default
+
+    def put(self, key, value):
+        with self.connect() as db:
+            self._put(db, key, value)
+
+    def put_many(self, values):
+        with self.connect() as db:
+            for key, value in values.items():
+                self._put(db, key, value)
+
+    def get_many(self, keys):
+        if not keys:
+            return {}
+        wanted = set(keys)
+        with self.connect() as db:
+            rows = db.execute("SELECT key,value FROM settings").fetchall()
+        return {key: value for key, value in rows if key in wanted}
+
+    def save_configuration(self, encrypted, account_changed=False):
+        """Pause before replacing credentials; discard work for the old revision."""
+        with self.connect() as db:
+            self._lock_configuration(db)
+            self._put(db, "config", encrypted)
+            self._put(db, "config_generation", int(self._get(db, "config_generation", "0")) + 1)
+            for key, value in {
+                "notifications_enabled": "0",
+                "baseline": "0",
+                "cookies": "",
+                "last_login_failure": "0",
+                "last_error": "",
+                "telegram_pairing": "",
+                "telegram_tested_at": "",
+            }.items():
+                self._put(db, key, value)
+            db.execute("UPDATE notification_outbox SET status='ignored' WHERE status='pending'")
+            if account_changed:
+                db.execute("DELETE FROM seen")
+                db.execute("DELETE FROM events")
+                db.execute("DELETE FROM notification_outbox")
+                self._put(db, "latest_events", "null")
+                self._put(db, "last_success", "")
+
+    def set_monitoring(self, enabled, expected_generation=None):
+        with self.connect() as db:
+            self._lock_configuration(db)
+            if expected_generation is not None and self._get(db, "config_generation", "0") != str(
+                expected_generation
+            ):
+                return False
+            value = "1" if enabled else "0"
+            if enabled and self._get(db, "notifications_enabled", "0") == value:
+                return False
+            self._put(db, "notifications_enabled", value)
+            self._put(db, "baseline", "0")
+            self._put(db, "config_generation", int(self._get(db, "config_generation", "0")) + 1)
+            self._put(db, "last_error", "")
+            db.execute("UPDATE notification_outbox SET status='ignored' WHERE status='pending'")
+            return True
+
+    def acquire_lease(self, owner, ttl=300):
+        """Compare-and-swap works across both processes and supported databases."""
+        with self.connect() as db:
+            old = self._get(db, "worker_lease")
+            if old:
+                try:
+                    lease = json.loads(old)
+                except ValueError:
+                    lease = {}
+                if lease.get("expires", 0) > time.time():
+                    return False
+            new = json.dumps({"owner": owner, "expires": time.time() + ttl})
+            if old is None:
+                cursor = db.execute(
+                    self.sql(
+                        "INSERT INTO settings(key,value) VALUES ('worker_lease',%s) ON CONFLICT(key) DO NOTHING"
+                    ),
+                    (new,),
+                )
+            else:
+                cursor = db.execute(
+                    self.sql("UPDATE settings SET value=%s WHERE key='worker_lease' AND value=%s"), (new, old)
+                )
+            return cursor.rowcount == 1
+
+    def release_lease(self, owner):
+        with self.connect() as db:
+            old = self._get(db, "worker_lease")
+            if old and json.loads(old).get("owner") == owner:
+                db.execute(self.sql("DELETE FROM settings WHERE key='worker_lease' AND value=%s"), (old,))
+
+    def renew_lease(self, owner, ttl=300):
+        with self.connect() as db:
+            old = self._get(db, "worker_lease")
+            if not old or json.loads(old).get("owner") != owner:
+                return False
+            new = json.dumps({"owner": owner, "expires": time.time() + ttl})
+            return (
+                db.execute(
+                    self.sql("UPDATE settings SET value=%s WHERE key='worker_lease' AND value=%s"), (new, old)
+                ).rowcount
+                == 1
+            )
+
+    def apply_snapshot(self, items, username, generation, require_enabled=True, owner=None, cookies=None):
+        """Persist the list and queue new IDs in one transaction."""
+        now = utc_now()
+        with self.connect() as db:
+            self._lock_configuration(db)
+            if owner and json.loads(self._get(db, "worker_lease", "{}")).get("owner") != owner:
+                return None
+            enabled = self._get(db, "notifications_enabled", "0") == "1"
+            if self._get(db, "config_generation", "0") != str(generation) or (
+                require_enabled and not enabled
+            ):
+                return None
+            baseline = self._get(db, "baseline", "0") == "1"
+            db.execute("UPDATE events SET active=0")
+            queued = 0
+            for position, item in enumerate(items):
+                payload = json.dumps(item, ensure_ascii=False)
+                known = db.execute(self.sql("SELECT 1 FROM seen WHERE key=%s"), (item["key"],)).fetchone()
+                db.execute(
+                    self.sql(
+                        "INSERT INTO events(key,payload,first_seen,last_seen,active,position) VALUES (%s,%s,%s,%s,1,%s) ON CONFLICT(key) DO UPDATE SET payload=excluded.payload,last_seen=excluded.last_seen,active=1,position=excluded.position"
+                    ),
+                    (item["key"], payload, now, now, position),
+                )
+                if not known:
+                    db.execute(
+                        self.sql(
+                            "INSERT INTO seen(key,title,first_seen) VALUES (%s,%s,%s) ON CONFLICT(key) DO NOTHING"
+                        ),
+                        (item["key"], item["title"], now),
+                    )
+                    if enabled and baseline:
+                        cursor = db.execute(
+                            self.sql(
+                                "INSERT INTO notification_outbox(event_key,payload,status,attempts,next_attempt) VALUES (%s,%s,'pending',0,0) ON CONFLICT(event_key) DO NOTHING"
+                            ),
+                            (item["key"], payload),
+                        )
+                        queued += cursor.rowcount
+            if enabled:
+                self._put(db, "baseline", "1")
+            self._put(
+                db,
+                "latest_events",
+                json.dumps({"username": username, "checked_at": now, "items": items}, ensure_ascii=False),
+            )
+            self._put(db, "last_success", now)
+            self._put(db, "snapshot_version", int(self._get(db, "snapshot_version", "0")) + 1)
+            self._put(db, "last_error", "")
+            if cookies is not None:
+                self._put(db, "cookies", cookies)
+            return {"baseline_created": enabled and not baseline, "queued": queued}
+
+    def pending_notifications(self):
+        with self.connect() as db:
+            rows = db.execute(
+                self.sql(
+                    "SELECT event_key,payload,attempts FROM notification_outbox WHERE status='pending' AND next_attempt<=%s ORDER BY event_key LIMIT 20"
+                ),
+                (time.time(),),
+            ).fetchall()
+        return [{"key": row[0], "item": json.loads(row[1]), "attempts": row[2]} for row in rows]
+
+    def notification_sent(self, key, message_id=""):
+        with self.connect() as db:
+            db.execute(
+                self.sql(
+                    "UPDATE notification_outbox SET status='sent',sent_at=%s,message_id=%s WHERE event_key=%s AND status='pending'"
+                ),
+                (utc_now(), str(message_id), key),
+            )
+            self._put(db, "last_notification", utc_now())
+
+    def notification_failed(self, key, attempts):
+        with self.connect() as db:
+            delay = min(3600, 30 * (2 ** min(attempts, 7)))
+            db.execute(
+                self.sql(
+                    "UPDATE notification_outbox SET attempts=attempts+1,next_attempt=%s WHERE event_key=%s AND status='pending'"
+                ),
+                (time.time() + delay, key),
+            )
+
+    def notification_counts(self):
+        with self.connect() as db:
+            rows = db.execute("SELECT status,COUNT(*) FROM notification_outbox GROUP BY status").fetchall()
+        return dict(rows)
+
+    def finish_pairing(self, encrypted_config, generation, expected_pairing):
+        with self.connect() as db:
+            self._lock_configuration(db)
+            if (
+                self._get(db, "config_generation", "0") != str(generation)
+                or self._get(db, "telegram_pairing") != expected_pairing
+            ):
+                return False
+            self._put(db, "config", encrypted_config)
+            self._put(db, "config_generation", int(generation) + 1)
+            for key, value in {
+                "notifications_enabled": "0",
+                "baseline": "0",
+                "telegram_pairing": "",
+                "telegram_linked_at": utc_now(),
+                "telegram_tested_at": "",
+            }.items():
+                self._put(db, key, value)
+            db.execute("UPDATE notification_outbox SET status='ignored' WHERE status='pending'")
+            return True
+
+    def update_pairing(self, expected, updated):
+        with self.connect() as db:
+            return (
+                db.execute(
+                    self.sql("UPDATE settings SET value=%s WHERE key='telegram_pairing' AND value=%s"),
+                    (updated, expected),
+                ).rowcount
+                == 1
+            )
+
+    def begin_pairing(self, generation, encrypted_state):
+        with self.connect() as db:
+            self._lock_configuration(db)
+            if self._get(db, "config_generation", "0") != str(generation):
+                return False
+            self._put(db, "telegram_pairing", encrypted_state)
+            return True
+
+    def has_seen(self, key):
+        with self.connect() as db:
+            return db.execute(self.sql("SELECT 1 FROM seen WHERE key=%s"), (key,)).fetchone() is not None
+
+    def mark_seen(self, key, title):
+        with self.connect() as db:
+            db.execute(
+                self.sql(
+                    "INSERT INTO seen(key,title,first_seen) VALUES (%s,%s,%s) ON CONFLICT(key) DO NOTHING"
+                ),
+                (key, title, utc_now()),
+            )
+
+    def seen_count(self):
+        with self.connect() as db:
+            return db.execute("SELECT COUNT(*) FROM seen").fetchone()[0]
+
+    def reset_seen(self):
+        with self.connect() as db:
+            db.execute("DELETE FROM seen")
+            db.execute("DELETE FROM settings WHERE key='baseline'")

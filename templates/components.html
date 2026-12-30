@@ -1,0 +1,21 @@
+{% macro icon(name, extra='') -%}
+<svg class="icon {{ extra }}" width="20" height="20" aria-hidden="true" focusable="false"><use href="{{ url_for('static', filename='icons.svg') }}#{{ name }}"></use></svg>
+{%- endmacro %}
+
+{% macro brand() -%}
+<a class="brand" href="{{ url_for('index') }}" aria-label="IUH Watch, về trang tổng quan">
+  <span class="brand-mark" aria-hidden="true"><span></span><span></span><span></span><span></span></span>
+  <span>IUH<span class="brand-light"> Watch</span><span class="brand-period">.</span></span>
+</a>
+{%- endmacro %}
+
+{% macro password_field(id, label, placeholder='', required=false, autocomplete='off', hint='') -%}
+<div class="field">
+  <label for="{{ id }}">{{ label }}</label>
+  <div class="password-wrap">
+    <input id="{{ id }}" type="password" name="{{ id }}" autocomplete="{{ autocomplete }}" {% if required %}required{% endif %} placeholder="{{ placeholder }}" {% if hint %}aria-describedby="{{ id }}-hint"{% endif %}>
+    <button class="password-toggle" type="button" data-password="{{ id }}" aria-label="Hiện {{ label|lower }}" aria-pressed="false">{{ icon('eye') }}{{ icon('eye-slash', 'hidden') }}</button>
+  </div>
+  {% if hint %}<p class="field-help" id="{{ id }}-hint">{{ hint }}</p>{% endif %}
+</div>
+{%- endmacro %}

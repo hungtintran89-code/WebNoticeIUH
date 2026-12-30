@@ -1,0 +1,16 @@
+name: Check IUH activities
+on:
+  workflow_dispatch:
+jobs:
+  tick:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Call private watcher endpoint
+        env:
+          WATCH_URL: ${{ secrets.WATCH_URL }}
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+        run: |
+          test -n "$WATCH_URL" && test -n "$CRON_SECRET"
+          curl --fail --silent --show-error --max-time 120 \
+            -X POST -H "X-Cron-Secret: $CRON_SECRET" \
+            "${WATCH_URL%/}/api/tick"

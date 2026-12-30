@@ -1,0 +1,16 @@
+{% from "components.html" import icon %}
+{% if activities %}
+<div class="event-list">
+  {% for item in activities %}
+  <article class="event-card">
+    <div class="event-number">{{ '%02d'|format(loop.index) }}</div>
+    <div class="event-content"><div class="event-title-line"><h3>{{ item.title }}</h3><span class="status-tag {{ 'tag-green' if item.is_open else '' }}">{{ item.status }}</span></div><div class="event-facts"><span>{{ icon('calendar-blank') }}Hạn {{ item.deadline }}</span><span>+{{ item.points }} điểm tích lũy</span>{% if item.capacity %}<span>{{ item.capacity }} người</span>{% endif %}</div>
+      <details class="event-details"><summary>Xem thông tin {{ icon('caret-down') }}</summary><div>{% if item.details %}<p>{{ item.details }}</p>{% endif %}<div class="event-links">{% for link in item.detail_links %}<a href="{{ link }}" target="_blank" rel="noopener noreferrer">Bài viết đính kèm {{ icon('arrow-up-right') }}</a>{% endfor %}{% if item.link %}<a href="{{ item.link }}" target="_blank" rel="noopener noreferrer">Mở trên cổng IUH {{ icon('arrow-up-right') }}</a>{% endif %}</div></div></details>
+    </div>
+  </article>
+  {% endfor %}
+</div>
+{% else %}
+<div class="empty-state"><div class="empty-icon">{{ icon('calendar-blank') }}<span>+</span></div><h3>{{ 'Hiện chưa có hoạt động đăng ký.' if snapshot.checked_at else 'Hoạt động mới sẽ xuất hiện ở đây.' }}</h3><p>{{ 'Tool vẫn ghi nhận mốc hiện tại và sẽ báo khi có bài mới.' if snapshot.checked_at and enabled else 'Bấm Kiểm tra IUH để lấy danh sách hiện tại, hoặc bật nhận thông báo để tool tự theo dõi.' }}</p></div>
+{% endif %}
+{% if snapshot.checked_at %}<div class="snapshot-caption">Bản lưu lúc {{ snapshot.checked_at|display_time }} · Giờ Việt Nam</div>{% endif %}

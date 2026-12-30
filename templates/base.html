@@ -1,0 +1,51 @@
+{% from "components.html" import icon, brand %}
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Không gian riêng để theo dõi hoạt động IUH và nhận thông báo qua Telegram.">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="theme-color" content="#f8f8f5">
+  <meta name="csrf-token" content="{{ csrf() }}">
+  <title>{% block title %}IUH Watch{% endblock %}</title>
+  <link rel="icon" type="image/svg+xml" href="{{ url_for('static', filename='favicon.svg') }}">
+  <link rel="preload" href="{{ url_for('static', filename='fonts/manrope.ttf') }}" as="font" type="font/ttf" crossorigin>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+  <script src="{{ url_for('static', filename='app.js') }}" defer></script>
+</head>
+<body class="{% block body_class %}{% endblock %}">
+  <a class="skip-link" href="#main-content">Đến nội dung chính</a>
+  <header class="site-header">
+    <div class="header-inner">
+      {{ brand() }}
+      {% if session.get('admin') %}
+      <div class="header-account">
+        <span class="local-caption">{{ icon('lock-key') }}{{ 'Chạy riêng trên máy' if session.get('local_access') else 'Không gian cá nhân' }}</span>
+        {% if not session.get('local_access') %}
+        <form method="post" action="{{ url_for('logout') }}" data-loading>
+          <input type="hidden" name="csrf" value="{{ csrf() }}">
+          <button class="icon-button logout-button" type="submit" aria-label="Đăng xuất" title="Đăng xuất">{{ icon('sign-out') }}</button>
+        </form>
+        {% endif %}
+      </div>
+      {% else %}
+      <a class="quiet-link header-school" href="https://doantn.iuh.edu.vn/" target="_blank" rel="noopener noreferrer">Cổng thông tin IUH {{ icon('arrow-up-right') }}</a>
+      {% endif %}
+    </div>
+  </header>
+  <div class="notices" aria-live="polite">
+    {% for kind, notice in get_flashed_messages(with_categories=true) %}
+    <div class="notice notice-{{ kind }}" role="{{ 'alert' if kind == 'error' else 'status' }}">
+      {{ icon('warning-circle' if kind == 'error' else 'check-circle') }}
+      <span>{{ notice }}</span>
+      <button type="button" class="icon-button" data-dismiss-notice aria-label="Đóng thông báo">{{ icon('x') }}</button>
+    </div>
+    {% endfor %}
+  </div>
+  <main id="main-content" class="page-shell" tabindex="-1">{% block content %}{% endblock %}</main>
+  <footer class="site-footer">
+    <span><span class="footer-wordmark">IUH Watch</span><span class="footer-dot">·</span>Chỉ báo hoạt động mới trong mục Đăng ký tham gia.</span>
+  </footer>
+</body>
+</html>

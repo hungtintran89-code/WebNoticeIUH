@@ -1,0 +1,21 @@
+[tool.ruff]
+target-version = "py313"
+line-length = 110
+extend-exclude = ["vendor", "data", ".venv"]
+
+[tool.ruff.lint]
+select = ["E4", "E7", "E9", "F", "B", "UP"]
+
+[tool.ruff.lint.per-file-ignores]
+# This isolated fixture must set its temporary DB and secrets before importing app.
+"tools/browser_server.py" = ["E402"]
+
+[tool.coverage.run]
+branch = true
+source = ["app", "configuration", "crypto", "dashboard", "store", "telegram_api", "telegram_link", "watcher", "worker", "captcha_ocr"]
+omit = ["vendor/*", "tests/*", "data/*"]
+
+[tool.coverage.report]
+show_missing = true
+skip_covered = true
+exclude_also = ["if __name__ == .__main__.:"]

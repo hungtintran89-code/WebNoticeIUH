@@ -1,0 +1,12 @@
+{
+  "name": "webnoticeiuh-checks",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "check:js": "node --check static/app.js",
+    "test:browser": "playwright test"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.66.1"
+  }
+}

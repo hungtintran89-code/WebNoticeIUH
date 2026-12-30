@@ -1,0 +1,51 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: Check core watcher and OCR
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      AUTO_WATCHER: "0"
+      LOCAL_ACCESS: "0"
+      PYTHONUTF8: "1"
+      PIP_DISABLE_PIP_VERSION_CHECK: "1"
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: |
+            requirements.txt
+            requirements-ci.txt
+      - name: Install dependencies
+        run: python -m pip install -r requirements.txt -r requirements-ci.txt
+      - name: Check dependency compatibility
+        run: python -m pip check
+      - name: Check Python syntax
+        run: python -m compileall -q app.py watcher.py worker.py store.py configuration.py crypto.py dashboard.py captcha_ocr.py telegram_api.py telegram_link.py
+      - name: Check repository files and private-data exclusions
+        run: python tools/check_repository.py
+      - name: Test account, new events, Telegram queue and opt-in/out offline
+        run: python tools/run_tests.py
+      - name: Load real OCR models and smoke-test local web app
+        run: python tools/smoke_check.py
