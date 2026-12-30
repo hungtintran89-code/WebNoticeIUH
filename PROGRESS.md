@@ -5,7 +5,7 @@
 - Nhánh `feat/minimal-email-telegram` bắt đầu từ `main`; worker tiếp tục dùng một tài khoản IUH riêng được mã hóa trong database. Giao diện công khai không nhận MSSV hay mật khẩu.
 - Trang chia hai thẻ Telegram và Email. Telegram nhận qua `/start`, hủy qua `/stop`. Email gửi mã qua Gmail, xác nhận xong tra DB rồi hiện nút Đăng ký nhận hoặc Hủy nhận; hủy cần mã lần nữa.
 - Đã thêm bảng `subscribers`, `email_challenges`, `deliveries`, hàng gửi theo từng người nhận, SMTP và cấu hình Render. Đã thay CI cũ bằng smoke cơ bản cho giao diện công khai và OCR.
-- Đã commit từng phần trên nhánh. Theo yêu cầu anh **không chạy test cục bộ**; chưa xác minh luồng Gmail hay Telegram thật ở phiên bản mới. Cần hoàn tất tài liệu, dọn file cũ, push nhánh. Anh cần tự điền `SMTP_USER` và `SMTP_APP_PASSWORD` vào `.env` hoặc Render; không gửi App Password qua chat.
+- Đã commit từng phần và push nhánh. Draft PR [#2](https://github.com/hungtintran89-code/WebNoticeIUH/pull/2) đã mở để GitHub chạy CI. Theo yêu cầu anh **không chạy test cục bộ**; chưa xác minh luồng Gmail hay Telegram thật ở phiên bản mới. Anh cần tự điền `SMTP_USER` và `SMTP_APP_PASSWORD` vào `.env` hoặc Render; không gửi App Password qua chat.
 
 ### Ghi chú về phần bên dưới
 
