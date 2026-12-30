@@ -1,5 +1,11 @@
 # Tiến độ — IUH Watch
 
+## Điều chỉnh tiếp: một nút đúng trạng thái, lưu cờ theo MSSV
+
+- Đang sửa: khách chưa xác nhận chỉ có hai ô và Xác nhận; xác nhận thành công ẩn nút này, hiện Nhận hoặc Hủy theo cờ DB.
+- Thêm bảng accounts: username, credentials mã hóa, notifications_enabled. Giữ cờ khi đăng nhập lại; chỉ thao tác nhận/hủy mới đổi cờ. Không tự biến ứng dụng thành dịch vụ nhiều người dùng đồng thời; worker hiện vẫn theo dõi cấu hình đang chọn.
+- Phiên trình duyệt mới không được tự coi là đã xác nhận chỉ vì máy chủ có tài khoản đã lưu.
+
 ## Mốc mới: xác nhận tài khoản trước khi nhận tin
 
 - Hoàn tất luồng mới, PR #1 đang chờ review. Đã dùng form Xác nhận trên server mới để đăng nhập IUH thật lại: verified=true, đang nhận tin vẫn giữ nguyên, 1 hoạt động, không lỗi. 60 test Python và 10 test trình duyệt đạt. Đã xem ảnh mobile, phần Telegram đã liên kết chỉ còn nút gửi thử.
