@@ -473,7 +473,7 @@ class WebAndPairingTests(MonitorFixture):
         self.assertEqual(unseal(self.store.get("config"))["password"], "new-private-password")
         self.assertEqual(self.store.get("notifications_enabled"), "0")
         self.assertEqual(self.store.get("manual_check_requested"), "1")
-        self.assertTrue(self.client.get("/api/status").json["checking"])
+        self.assertFalse(self.client.get("/api/status").json["checking"])
 
     def test_enable_failure_does_not_opt_in(self):
         with patch("app.telegram_send", side_effect=TelegramError("forbidden")):

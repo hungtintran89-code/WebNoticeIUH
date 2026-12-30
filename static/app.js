@@ -70,6 +70,7 @@
       if (response.status === 401) { location.assign('/login'); return; }
       if (!response.ok) return;
       const state = await response.json();
+      if (!state.checking) document.querySelectorAll('.notice-verify').forEach(element => element.remove());
       const enable = document.querySelector('[data-enable-button]');
       const disable = document.querySelector('[data-disable-button]');
       const check = document.querySelector('[data-check-button]');

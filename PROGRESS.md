@@ -10,6 +10,7 @@
 - 62 test Python đã đạt, gồm lưu mật khẩu mã hóa/cờ độc lập theo MSSV, đăng nhập lại khôi phục lựa chọn và phiên mới không được dùng xác nhận có sẵn. Đang chạy 12 test trình duyệt.
 - Smoke OCR/HTTP đạt. Lần trình duyệt đầu 10/12 đạt; hai assertion cũ đòi hiện trạng thái tài khoản khi người dùng đang sửa MSSV đã được đổi cho đúng yêu cầu mới (lúc sửa chỉ hiện Xác nhận). Đang chạy lại.
 - Kết quả chạy lại: **12/12 test trình duyệt đạt**, 62 test Python đạt, smoke OCR/HTTP đạt. Đã sao lưu DB riêng trước migration và nạp server mới sau khi lượt quét cũ hoàn thành, không để lease mồ côi. Đang kiểm tra profile mới với tài khoản IUH thật.
+- Kiểm tra IUH thật đạt: profile mới ban đầu hai ô trống + Xác nhận; đăng nhập xong ẩn Xác nhận, chỉ hiện Hủy vì cờ nhận đã bật. Giữ nguyên lựa chọn. Bằng chứng riêng data/ui-verification/account-state-live.json và hai ảnh đã che dữ liệu. Đã sửa thêm ẩn lỗi/trạng thái nền của phiên chưa xác nhận và bỏ banner đang xác nhận khi hoàn tất; cập nhật assertion cũ theo việc ẩn trạng thái này.
 
 ## Mốc mới: xác nhận tài khoản trước khi nhận tin
 

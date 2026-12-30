@@ -258,7 +258,7 @@ def index():
                 store.put("cookies", "")
                 store.put("manual_check_requested", "1")
                 wake()
-                flash("Đang xác nhận tài khoản bằng đăng nhập IUH. Kết quả sẽ tự cập nhật.", "info")
+                flash("Đang xác nhận tài khoản bằng đăng nhập IUH. Kết quả sẽ tự cập nhật.", "verify")
             elif request.form.get("intent") == "subscribe":
                 if config.get("telegram_token") and config.get("telegram_chat_id"):
                     activate_notifications()
