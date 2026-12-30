@@ -115,7 +115,8 @@ test('another tab stopping notifications updates controls without losing account
   await page.getByLabel('Mã số sinh viên', { exact: true }).fill('00000009');
   const csrf = await page.locator('meta[name="csrf-token"]').getAttribute('content');
   await page.request.post('/__test/run', { headers: { 'X-CSRF-Token': csrf } });
-  await expect(page.getByText('Đang theo dõi hoạt động mới', { exact: true })).toBeVisible();
+  await page.waitForResponse(response => response.url().endsWith('/api/status') && response.status() === 200);
+  await expect(page.locator('[data-verify-action]')).toBeVisible();
   await expect(enable).not.toBeVisible();
   await expect(page.getByLabel('Mật khẩu IUH', { exact: true })).toHaveAttribute('required', '');
 });

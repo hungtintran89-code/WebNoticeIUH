@@ -143,6 +143,7 @@ def reset():
         account_changed=True,
     )
     site.store.apply_snapshot(ITEMS, "00000000", site.store.get("config_generation"), require_enabled=False)
+    site.store.set_monitoring(False)
     site.store.put("worker_heartbeat", str(time.time()))
     site.store.put("manual_check_requested", "0")
     from configuration import account_signature, get_config
