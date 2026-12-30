@@ -1,5 +1,12 @@
 # Tiến độ — IUH Watch
 
+## Mốc mới: xác nhận tài khoản trước khi nhận tin
+
+- Đang thực hiện trên nhánh feat/verify-account-first. Màn hình có nút Xác nhận tài khoản, thử đăng nhập thật trước khi cho nhận/hủy nhận.
+- Chỉ kết luận sai tài khoản/mật khẩu khi IUH báo rõ; lỗi captcha/mạng phải hiện đúng loại, có thử lại giới hạn.
+- Thu gọn phần Telegram, giữ Gửi tin thử; tăng độ đậm giao diện. Commit nhỏ liên tục, cuối mốc mở PR.
+- Checkpoint này mới ghi yêu cầu, chưa triển khai hoặc kiểm thử thay đổi mới.
+
 > Cập nhật: **22:37 30/12/2026, giờ Việt Nam**.
 > Trạng thái: **luồng chức năng đã hoàn tất và đang theo dõi thật**. Telegram đã liên kết/gửi kiểm thử thành công; lượt chạy tự động đã xác nhận.
 > Sau mất điện: đọc file này và [Y_TUONG_CHINH.md](Y_TUONG_CHINH.md), rồi kiểm tra mã và tiến trình thực tế. Không giả định server còn chạy.
