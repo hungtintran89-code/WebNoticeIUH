@@ -128,13 +128,14 @@ def reset():
     ITEMS[:] = [sample(1)]
     MESSAGES.clear()
     UPDATES.clear()
-    chat = "" if request.args.get("unlinked") else "111"
+    token = "" if request.args.get("no_bot") else "123:browser-test-token"
+    chat = "" if request.args.get("unlinked") or not token else "111"
     site.store.save_configuration(
         seal(
             {
                 "username": "00000000",
                 "password": "browser-pass",
-                "telegram_token": "123:browser-test-token",
+                "telegram_token": token,
                 "telegram_chat_id": chat,
                 "telegram_chat_label": "Telegram kiểm thử",
             }
@@ -143,12 +144,14 @@ def reset():
     )
     site.store.apply_snapshot(ITEMS, "00000000", site.store.get("config_generation"), require_enabled=False)
     site.store.put("worker_heartbeat", str(time.time()))
+    site.store.put("manual_check_requested", "0")
     return jsonify({"ok": True})
 
 
 @site.app.post("/__test/run")
 def run_tick():
-    return jsonify(watcher.tick())
+    site.store.put("manual_check_requested", "0")
+    return jsonify(watcher.tick(manual=request.args.get("manual") == "1"))
 
 
 @site.app.post("/__test/event")

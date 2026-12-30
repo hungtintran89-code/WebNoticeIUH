@@ -2,7 +2,7 @@
 
 Web cá nhân theo dõi mục **Đăng ký tham gia** trên cổng IUH và gửi bài mới về Telegram. Mở web trên máy là thấy ngay **MSSV**, **mật khẩu IUH**, **Nhận thông báo** và **Dừng nhận**.
 
-Đọc [Y_TUONG_CHINH.md](Y_TUONG_CHINH.md) để xem cách hoạt động, [PROGRESS.md](PROGRESS.md) để tiếp tục phần đang làm sau khi ngắt phiên/mất điện.
+Đọc [Y_TUONG_CHINH.md](Y_TUONG_CHINH.md) để xem cách hoạt động, [TASKS.md](TASKS.md) để xem checklist và [PROGRESS.md](PROGRESS.md) để tiếp tục phần đang làm sau khi ngắt phiên/mất điện.
 
 ## Chạy trên máy
 
@@ -34,6 +34,8 @@ py -m venv .venv
 5. Bấm **Dừng nhận** khi không muốn nhận nữa. Bật lại sẽ lấy mốc mới, không gửi dồn bài xuất hiện lúc tắt.
 
 Sửa MSSV cần nhập mật khẩu cho MSSV mới. Sửa cấu hình sẽ tạm dừng trước khi được xác nhận nhận tin lại. Bấm lại Nhận thông báo với thông tin không đổi không reset mốc đang theo dõi.
+
+Khi chưa liên kết Telegram, nút Nhận thông báo vẫn lưu tài khoản và yêu cầu đọc IUH ngay để anh xem danh sách. Nhận tin vẫn tắt cho đến khi liên kết Telegram và xác nhận bật.
 
 Phần **Hoạt động đã lưu** có thể mở để xem danh sách và bấm **Kiểm tra IUH** thủ công. Kiểm tra thủ công khi đang dừng chỉ cập nhật danh sách, không tự bật nhận tin.
 

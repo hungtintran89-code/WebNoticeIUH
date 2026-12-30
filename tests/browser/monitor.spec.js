@@ -56,3 +56,38 @@ test('Telegram pairing confirms only after Start and updates the page', async ({
   await expect(page.getByText('Đã liên kết', { exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Gửi tin thử', exact: false })).toBeVisible();
 });
+
+test('account can read IUH before Telegram setup and check button recovers after completion', async ({ page }) => {
+  await page.request.get('/__test/reset?no_bot=1');
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Nhận thông báo', exact: true }).click();
+  await expect(page.getByText('Đang kiểm tra IUH…', { exact: true })).toBeVisible();
+  await page.locator('#activities > summary').click();
+  const check = page.getByRole('button', { name: 'Kiểm tra IUH', exact: false });
+  await expect(check).toBeDisabled();
+  const csrf = await page.locator('meta[name="csrf-token"]').getAttribute('content');
+  await page.request.post('/__test/run?manual=1', { headers: { 'X-CSRF-Token': csrf } });
+  await expect(page.getByText('Chưa bật nhận thông báo', { exact: true })).toBeVisible();
+  await expect(check).toBeEnabled();
+  const state = await (await page.request.get('/__test/state')).json();
+  expect(state.enabled).toBe(false);
+  expect(state.messages).toHaveLength(0);
+});
+
+test('another tab stopping notifications updates controls without losing account edits', async ({ page, context }) => {
+  await page.getByRole('button', { name: 'Nhận thông báo', exact: true }).click();
+  const other = await context.newPage();
+  await other.goto('/');
+  await other.getByRole('button', { name: 'Dừng nhận', exact: true }).click();
+  await other.close();
+  await expect(page.getByRole('button', { name: 'Dừng nhận', exact: true })).toBeDisabled();
+  const enable = page.getByRole('button', { name: 'Nhận thông báo', exact: true });
+  await expect(enable).toBeEnabled();
+  await enable.click();
+  await page.getByLabel('Mã số sinh viên', { exact: true }).fill('00000009');
+  const csrf = await page.locator('meta[name="csrf-token"]').getAttribute('content');
+  await page.request.post('/__test/run', { headers: { 'X-CSRF-Token': csrf } });
+  await expect(page.getByText('Đang theo dõi hoạt động mới', { exact: true })).toBeVisible();
+  await expect(enable).toBeEnabled();
+  await expect(page.getByLabel('Mật khẩu IUH', { exact: true })).toHaveAttribute('required', '');
+});

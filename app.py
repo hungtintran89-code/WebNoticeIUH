@@ -247,8 +247,10 @@ def index():
                 if config.get("telegram_token") and config.get("telegram_chat_id"):
                     activate_notifications()
                 else:
+                    store.put("manual_check_requested", "1")
+                    wake()
                     flash(
-                        "Đã lưu tài khoản. Anh liên kết Telegram bên dưới rồi bấm Nhận thông báo nhé.", "info"
+                        "Đã lưu tài khoản và yêu cầu đọc IUH. Danh sách sẽ tự cập nhật. Anh liên kết Telegram để nhận thông báo bài mới.", "info"
                     )
             else:
                 flash("Đã lưu tài khoản.", "success")
@@ -391,6 +393,7 @@ def api_status():
             "status_kind": data["status_kind"],
             "checking": data["checking"],
             "enabled": data["enabled"],
+            "account_ready": data["account_ready"],
             "last_error": data["last_error"],
             "last_check": display_time(data["last_check"]),
             "last_success": data["last_success"],

@@ -1,7 +1,7 @@
 # Tiến độ — IUH Watch
 
-> Cập nhật: **22:20 30/12/2026, giờ Việt Nam**.
-> Trạng thái: **đã push và CI xanh**; còn xác minh Telegram thật.
+> Cập nhật: **22:30 30/12/2026, giờ Việt Nam**.
+> Trạng thái: **đã sửa và kiểm tra luồng web mới**; đang commit/push, còn xác minh Telegram thật.
 > Sau mất điện: đọc file này và [Y_TUONG_CHINH.md](Y_TUONG_CHINH.md), rồi kiểm tra mã và tiến trình thực tế. Không giả định server còn chạy.
 
 ## Yêu cầu đã chốt
@@ -35,17 +35,23 @@
 - Bằng chứng riêng trên máy: data/ui-verification/live-check.json (không đưa lên Git).
 - Đợt 21:32 cùng ngày cũng đọc được 1 hoạt động.
 - Đây là các lượt xác minh chức năng, không phải phép đo độ chính xác OCR hiện tại trên 50 mẫu độc lập.
+- **22:29 ngày 30/12/2026**: dùng Chromium với profile riêng, bấm nút chính trên web đã sửa, bắt buộc đăng nhập captcha lại bằng cách bỏ cookie lưu. Thành công: 1 hoạt động, 0 gửi, 0 chờ; nút Kiểm tra IUH tự dùng lại được. Ảnh đã che MSSV: data/ui-verification/live-browser.png. Đã xem ảnh và xác nhận danh sách hiển thị.
 
 ### Tự động / giả lập
 
-- **57/57 test Python đạt**, coverage tham khảo 87%; không đặt ngưỡng coverage trong CI.
+- **58/58 test Python đạt** sau mốc sửa mới. Bản trước có coverage tham khảo 87%; chưa đo lại và không đặt ngưỡng coverage trong CI.
 - Smoke test: nạp cả hai mô hình thật, loại ảnh trắng, chạy HTTP local và kiểm tra CSRF đạt.
-- **6/6 test trình duyệt đạt** (3 luồng trên desktop và mobile): form trực tiếp, bài mới/gửi một lần/dừng-bật lại, liên kết Start. IUH/Telegram giả lập, database tạm, không gửi tin thật.
+- **10/10 test trình duyệt đạt** (5 luồng trên desktop và mobile): form trực tiếp, bài mới/gửi một lần/dừng-bật lại, liên kết Start, đọc IUH khi chưa có bot và đồng bộ nút ở nhiều tab. IUH/Telegram giả lập, database tạm, không gửi tin thật.
+- Test tiến trình mới đã xác nhận: đọc lại tài khoản mã hóa, giữ mốc, lấy lại lease đã hết hạn, gửi tiếp hàng đợi một lần và lần quét sau không gửi trùng. Test dùng database tạm, không tác động dữ liệu thật.
 - Đã xem ảnh chụp mobile, xác nhận form tối giản hiển thị đúng. Ảnh trong test-results/ (không đưa lên Git).
 - pip check đạt trong .venv-ci. Lint, Bandit và audit đã chạy tham khảo; không phải cổng chặn CI.
 - Phạm vi test: mốc, bài mới, trùng, bảng rỗng, retry Telegram, dừng khi fetch, đổi tài khoản, lease database, liên kết sai/hết hạn, bảo vệ public host, không lộ token qua lỗi.
 
 ## Git và việc còn lại
+
+- Anh yêu cầu tiếp tục các nhiệm vụ trước, không dừng ở CI. Anh chọn liên kết Telegram bằng **mở bot và bấm Start**; token chưa có khi kiểm tra lại.
+- Đã sửa và kiểm tra: bấm Nhận thông báo khi chưa có Telegram vẫn yêu cầu đọc IUH để hiện danh sách; trạng thái nút kiểm tra/nhận/dừng cập nhật theo tiến trình, không cần tải lại thủ công.
+- Đã xác minh khôi phục database/hàng đợi bằng tiến trình mới và tạo [TASKS.md](TASKS.md) để không bỏ sót việc. Đang commit/push mốc này.
 
 - Đã khởi tạo nhánh main, remote origin đúng repo. .env, data/, database, môi trường ảo và log bị Git bỏ qua.
 - Đã commit và push bản đầu tiên: `90282ff` — `feat: add minimal IUH notice watcher and core CI`.
@@ -91,3 +97,4 @@ cd C:\TaiLieuHoc\Project\ToolReadCaptcha
 | 30/12/2026, sau 22:08 | 57 test, smoke OCR/HTTP đạt; giảm CI theo phản hồi mới |
 | 30/12/2026, 22:13 | Đăng nhập mới IUH thành công; 6 test trình duyệt đạt |
 | 30/12/2026, 22:20 | Push 90282ff thành công; CI một job xanh trên GitHub; kiểm tra lại cấu hình Telegram vẫn trống |
+| 30/12/2026, 22:29 | Luồng lưu/đọc IUH trước khi có Telegram chạy thật thành công qua Chromium; 58 test Python + 10 test trình duyệt đạt |

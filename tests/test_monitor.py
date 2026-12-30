@@ -1,6 +1,9 @@
 import importlib
+import json
 import os
 from pathlib import Path
+import subprocess
+import sys
 import tempfile
 import unittest
 from unittest.mock import Mock, patch
@@ -178,6 +181,48 @@ class MonitorTests(MonitorFixture):
                 db.execute("UPDATE notification_outbox SET next_attempt=0")
             self.assertEqual(tick()["sent"], 1)
         self.assertEqual(send.call_count, 2)
+        self.assertEqual(self.store.notification_counts(), {"sent": 1})
+
+    def test_new_process_recovers_credentials_baseline_and_pending_delivery(self):
+        generation = self.store.get("config_generation")
+        self.store.apply_snapshot([event(1)], self.config["username"], generation)
+        self.store.apply_snapshot([event(1), event(2)], self.config["username"], generation)
+        self.store.acquire_lease("crashed-worker", ttl=-1)
+        self.assertEqual(self.store.notification_counts(), {"pending": 1})
+        script = """
+import json, sys
+from unittest.mock import Mock, patch
+import requests
+from configuration import get_config
+from store import Store
+from watcher import EVENTS, tick
+data = json.load(sys.stdin)
+store = Store()
+session = Mock()
+session.headers = {}
+session.cookies = requests.cookies.RequestsCookieJar()
+session.get.return_value = Mock(status_code=200, url=EVENTS, text=data['html'])
+with patch('watcher.requests.Session', return_value=session), patch('watcher.telegram_send', return_value={'message_id': 42}) as send:
+    first = tick()
+    second = tick()
+print(json.dumps({'recovered_account': get_config(store)['username'] == data['username'], 'first': first, 'second': second, 'calls': send.call_count, 'counts': store.notification_counts(), 'baseline': store.get('baseline')}))
+"""
+        result = subprocess.run(
+            [sys.executable, "-c", script],
+            input=json.dumps({"html": registration([event(1), event(2)]), "username": self.config["username"]}),
+            text=True,
+            capture_output=True,
+            timeout=30,
+            cwd=Path(__file__).resolve().parents[1],
+            check=True,
+        )
+        recovered = json.loads(result.stdout)
+        self.assertTrue(recovered["recovered_account"])
+        self.assertEqual(recovered["baseline"], "1")
+        self.assertEqual(recovered["first"]["sent"], 1)
+        self.assertEqual(recovered["second"]["sent"], 0)
+        self.assertEqual(recovered["calls"], 1)
+        self.assertEqual(recovered["counts"], {"sent": 1})
         self.assertEqual(self.store.notification_counts(), {"sent": 1})
 
     def test_pause_cancels_pending_and_resume_does_not_send_backlog(self):
@@ -370,6 +415,8 @@ class WebAndPairingTests(MonitorFixture):
         send.assert_not_called()
         self.assertEqual(unseal(self.store.get("config"))["password"], "new-private-password")
         self.assertEqual(self.store.get("notifications_enabled"), "0")
+        self.assertEqual(self.store.get("manual_check_requested"), "1")
+        self.assertTrue(self.client.get("/api/status").json["checking"])
 
     def test_enable_failure_does_not_opt_in(self):
         with patch("app.telegram_send", side_effect=TelegramError("forbidden")):

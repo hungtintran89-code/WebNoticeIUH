@@ -6,6 +6,7 @@
   let statusBusy = false;
   let pairingBusy = false;
   let pairingStopped = false;
+  let accountDirty = false;
 
   const account = document.querySelector('[data-account-form]');
   if (account) {
@@ -14,6 +15,7 @@
     const initialUsername = username.value;
     const initiallyRequired = password.required;
     account.addEventListener('input', () => {
+      accountDirty = true;
       const button = account.querySelector('[data-enable-button]');
       if (button) button.disabled = false;
       password.required = initiallyRequired || username.value !== initialUsername;
@@ -63,6 +65,12 @@
       if (response.status === 401) { location.assign('/login'); return; }
       if (!response.ok) return;
       const state = await response.json();
+      const enable = document.querySelector('[data-enable-button]');
+      const disable = document.querySelector('[data-disable-button]');
+      const check = document.querySelector('[data-check-button]');
+      if (enable && !enable.form?.hasAttribute('aria-busy')) enable.disabled = state.enabled && !accountDirty;
+      if (disable && !disable.form?.hasAttribute('aria-busy')) disable.disabled = !state.enabled;
+      if (check && !check.form?.hasAttribute('aria-busy')) check.disabled = !state.account_ready || state.checking;
       text('[data-status-label]', state.status);
       const indicator = document.querySelector('[data-monitor-status]');
       if (indicator) indicator.className = `monitor-status status-${state.status_kind}`;
