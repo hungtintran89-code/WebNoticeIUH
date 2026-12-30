@@ -168,7 +168,7 @@ def view_data():
     return {
         "username": config.get("username", "") if submitted else "",
         "account_ready": account_ready,
-        "has_password": bool(config.get("password")) and submitted,
+        "has_password": bool(config.get("password")) and verified,
         "verified": verified,
         "bot_ready": bool(config.get("telegram_token")),
         "linked": linked,
