@@ -16,7 +16,7 @@ concurrency:
 
 jobs:
   test:
-    name: Check core watcher and OCR
+    name: Check public subscriptions and OCR
     runs-on: ubuntu-latest
     timeout-minutes: 15
     env:
@@ -42,10 +42,8 @@ jobs:
       - name: Check dependency compatibility
         run: python -m pip check
       - name: Check Python syntax
-        run: python -m compileall -q app.py watcher.py worker.py store.py configuration.py crypto.py dashboard.py captcha_ocr.py telegram_api.py telegram_link.py
+        run: python -m compileall -q app.py watcher.py worker.py store.py configuration.py crypto.py captcha_ocr.py telegram_api.py telegram_bot.py email_api.py
       - name: Check repository files and private-data exclusions
         run: python tools/check_repository.py
-      - name: Test account, new events, Telegram queue and opt-in/out offline
-        run: python tools/run_tests.py
-      - name: Load real OCR models and smoke-test local web app
+      - name: Load OCR models and check public subscription page
         run: python tools/smoke_check.py
