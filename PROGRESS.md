@@ -1,5 +1,11 @@
 # Tiến độ — IUH Watch
 
+## 31/12: một nguồn IUH, nhiều người nhận
+
+- Nhánh `feat/minimal-email-telegram` bắt đầu từ `main`; giữ tài khoản IUH đã cấp trong DB riêng cho worker.
+- Trang công khai chỉ đăng ký Telegram bằng `/start` hoặc Email qua mã xác nhận; hủy Email cũng xác nhận mã.
+- Đang triển khai bảng người nhận và hàng gửi riêng, SMTP cấu hình môi trường. Theo yêu cầu anh không chạy test cục bộ; commit từng bước rồi push nhánh.
+
 > Cập nhật: **22:37 30/12/2026, giờ Việt Nam**.
 > Trạng thái: **luồng chức năng đã hoàn tất và đang theo dõi thật**. Telegram đã liên kết/gửi kiểm thử thành công; lượt chạy tự động đã xác nhận.
 > Sau mất điện: đọc file này và [Y_TUONG_CHINH.md](Y_TUONG_CHINH.md), rồi kiểm tra mã và tiến trình thực tế. Không giả định server còn chạy.
