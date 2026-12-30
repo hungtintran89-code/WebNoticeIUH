@@ -65,6 +65,14 @@ class Store:
                     self.sql("INSERT INTO settings(key,value) VALUES (%s,%s) ON CONFLICT(key) DO NOTHING"),
                     (key, value),
                 )
+            # Keep the recipient that was linked in the original one-chat setup.
+            legacy = self._get(db, "config")
+            if legacy:
+                from crypto import unseal
+                config = unseal(legacy)
+                chat_id = str(config.get("telegram_chat_id", ""))
+                if chat_id and self._get(db, "notifications_enabled", "0") == "1":
+                    db.execute(self.sql("INSERT INTO subscribers(channel,address,enabled,verified_at) VALUES ('telegram',%s,1,%s) ON CONFLICT(channel,address) DO NOTHING"), (chat_id, utc_now()))
 
     def _lock_configuration(self, db):
         # A harmless write serializes revisions on SQLite and locks the row on PG.
@@ -292,6 +300,10 @@ class Store:
                 raise ValueError("EMAIL_RATE_LIMITED")
             db.execute(self.sql("INSERT INTO email_challenges(address,digest,expires,next_request,attempts,action) VALUES (%s,%s,%s,%s,0,%s) ON CONFLICT(address) DO UPDATE SET digest=excluded.digest,expires=excluded.expires,next_request=excluded.next_request,attempts=0,action=excluded.action"), (address, digest, now + 600, now + 90, action))
         return code
+
+    def discard_email_challenge(self, address):
+        with self.connect() as db:
+            db.execute(self.sql("DELETE FROM email_challenges WHERE address=%s"), (address,))
 
     def confirm_email_challenge(self, address, code):
         digest = hmac.new(os.environ["DATA_ENCRYPTION_KEY"].encode(), (address + ":" + code).encode(), hashlib.sha256).hexdigest()

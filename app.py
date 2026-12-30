@@ -82,6 +82,7 @@ def email_request():
         flash("Vui lòng chờ 90 giây trước khi xin mã mới.", "error")
         return redirect(url_for("index"))
     except Exception:
+        store.discard_email_challenge(address)
         flash("Chưa gửi được mã. Người quản trị cần cấu hình Gmail gửi thư.", "error")
         return redirect(url_for("index"))
     session["email_pending"] = address
@@ -118,6 +119,7 @@ def email_cancel():
         flash("Vui lòng chờ 90 giây trước khi xin mã mới.", "error")
         return redirect(url_for("index"))
     except Exception:
+        store.discard_email_challenge(address)
         flash("Chưa gửi được mã hủy. Hãy thử lại sau.", "error")
         return redirect(url_for("index"))
     session["email_pending"] = address
