@@ -77,8 +77,8 @@ def main():
         store.set_subscriber("email", "disabled@example.com", False)
         store.set_monitoring(True)
         generation = store.get("config_generation")
-        first = {"key": "activity-1", "title": "Old activity"}
-        second = {"key": "activity-2", "title": "New activity"}
+        first = {"key": "activity-1", "title": "Old activity", "points": "2", "deadline": "07-01-2027", "status": "Còn chỗ", "link": "https://doantn.iuh.edu.vn/"}
+        second = {"key": "activity-2", "title": "New activity", "points": "2", "deadline": "07-01-2027", "status": "Còn chỗ", "link": "https://doantn.iuh.edu.vn/"}
         if not store.apply_snapshot([first], "worker", generation)["baseline_created"]:
             raise RuntimeError("Initial IUH snapshot was not saved as baseline")
         if store.pending_notifications():
@@ -105,6 +105,12 @@ def main():
         cancelled_page = client.get("/").data
         if b'name="email"' not in cancelled_page or b'action="/email/cancel"' in cancelled_page:
             raise RuntimeError("Cancelled Email did not return to the signup form")
+        from watcher import deliver_pending
+        with patch("watcher.requests.Session") as school, patch("watcher.telegram_send") as queued_telegram, patch("watcher.send_email"):
+            queued_result = deliver_pending()
+        if queued_result["sent"] != 2 or queued_telegram.call_count != 2:
+            raise RuntimeError("Queued deliveries could not be sent without an IUH scan")
+        school.assert_not_called()
         from telegram_bot import poll_commands
         ignored = [{"update_id": number, "message": {"chat": {"type": "group", "id": 4}}} for number in range(1, 101)]
         start = {"update_id": 101, "message": {"chat": {"type": "private", "id": 333}, "from": {"id": 333}, "date": int(time.time()) + 1, "text": "/start iuh_watch"}}
@@ -113,11 +119,27 @@ def main():
             poll_commands(store)
         if telegram.call_args_list[1].args[2]["offset"] != 101 or not store.subscriber_enabled("telegram", "333"):
             raise RuntimeError("Telegram /start was blocked by older ignored updates")
+        if client.post("/api/test-broadcast", json={"confirm": "SEND_TEST_TO_ALL"}).status_code != 403:
+            raise RuntimeError("Test broadcast accepted an unauthenticated request")
+        store.set_subscriber("email", "test-live@example.test", True)
+        with patch("watcher.telegram_send") as test_telegram, patch("watcher.send_email") as test_email:
+            broadcast = client.post("/api/test-broadcast", headers={"X-Cron-Secret": os.environ["CRON_SECRET"]}, json={"confirm": "SEND_TEST_TO_ALL"})
+        if broadcast.status_code != 200 or broadcast.json["queued"] != 4 or broadcast.json["sent"] != 4:
+            raise RuntimeError("Test broadcast did not reach every enabled recipient")
+        if test_telegram.call_count != 3 or test_email.call_count != 1 or "[THỬ NGHIỆM]" not in test_email.call_args.args[2]:
+            raise RuntimeError("Test broadcast did not use clearly labeled Telegram and Email sends")
+        if store.delivery_counts(broadcast.json["key"]) != {"sent": 4} or store.seen_count() != 2:
+            raise RuntimeError("Test broadcast polluted IUH event history or lost deliveries")
+        repeated_broadcast = client.post("/api/test-broadcast", headers={"X-Cron-Secret": os.environ["CRON_SECRET"]}, json={"confirm": "SEND_TEST_TO_ALL"})
+        if repeated_broadcast.status_code != 429:
+            raise RuntimeError("Repeated test broadcast was not rate limited")
         if client.get("/api/status").status_code != 403:
             raise RuntimeError("Private worker status accepted an unauthenticated request")
         status = client.get("/api/status", headers={"X-Cron-Secret": os.environ["CRON_SECRET"]})
-        if status.status_code != 200 or status.json["events"] != 2 or status.json["active_recipients"] != {"email": 0, "telegram": 3}:
+        if status.status_code != 200 or status.json["events"] != 2 or status.json["active_recipients"] != {"email": 1, "telegram": 3}:
             raise RuntimeError("Private worker status did not report saved events and recipients")
+        if status.json["last_test_broadcast"]["deliveries"] != {"sent": 4}:
+            raise RuntimeError("Private worker status did not report test delivery results")
         from email_api import send_email
         with patch.dict(os.environ, {"BREVO_API_KEY": "ci-only-key", "BREVO_SENDER_EMAIL": "sender@example.com"}):
             with patch("email_api.requests.post") as post:
@@ -130,7 +152,7 @@ def main():
                     raise RuntimeError("Brevo request missing credentials or recipient")
                 if kwargs["json"]["textContent"] != "New IUH activity":
                     raise RuntimeError("Brevo request missing message body")
-    print("OCR models, public page, Email subscription, Telegram /start, subscriber fanout, private status and Brevo request: passed")
+    print("OCR models, Email signup, Telegram /start, event fanout, labeled test broadcast, private status and Brevo request: passed")
 
 
 if __name__ == "__main__":

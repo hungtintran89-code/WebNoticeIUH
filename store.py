@@ -7,6 +7,7 @@ import time
 import hashlib
 import hmac
 import secrets
+import uuid
 from contextlib import contextmanager
 from datetime import datetime, UTC
 from pathlib import Path
@@ -337,10 +338,39 @@ class Store:
             for channel, address in rows:
                 db.execute(self.sql("INSERT INTO deliveries(event_key,channel,address,payload,status) VALUES (%s,%s,%s,%s,'pending') ON CONFLICT(event_key,channel,address) DO NOTHING"), (event_key, channel, address, payload))
 
-    def due_deliveries(self):
+    def due_deliveries(self, event_key=None):
         with self.connect() as db:
-            rows = db.execute(self.sql("SELECT d.event_key,d.channel,d.address,d.payload,d.attempts FROM deliveries d JOIN subscribers s ON s.channel=d.channel AND s.address=d.address WHERE d.status='pending' AND s.enabled=1 AND d.next_attempt<=%s ORDER BY d.event_key LIMIT 30"), (time.time(),)).fetchall()
+            query = "SELECT d.event_key,d.channel,d.address,d.payload,d.attempts FROM deliveries d JOIN subscribers s ON s.channel=d.channel AND s.address=d.address WHERE d.status='pending' AND s.enabled=1 AND d.next_attempt<=%s"
+            parameters = [time.time()]
+            if event_key is not None:
+                query += " AND d.event_key=%s"
+                parameters.append(event_key)
+            rows = db.execute(self.sql(query + " ORDER BY d.event_key LIMIT 30"), tuple(parameters)).fetchall()
         return [(key, channel, address, json.loads(payload), attempts) for key, channel, address, payload, attempts in rows]
+
+    def create_test_broadcast(self, cooldown_seconds=3600):
+        """Queue one clearly marked test for every active recipient, atomically."""
+        now = time.time()
+        with self.connect() as db:
+            self._lock_configuration(db)
+            previous = float(self._get(db, "test_broadcast_last", "0"))
+            if now - previous < cooldown_seconds:
+                return {"status": "rate_limited", "retry_after": max(1, int(cooldown_seconds - (now - previous)))}
+            recipients = db.execute("SELECT channel,address FROM subscribers WHERE enabled=1").fetchall()
+            if not recipients:
+                return {"status": "no_recipients", "queued": 0}
+            key = "test:" + uuid.uuid4().hex
+            payload = json.dumps({"is_test": True, "created_at": utc_now()}, ensure_ascii=False)
+            for channel, address in recipients:
+                db.execute(self.sql("INSERT INTO deliveries(event_key,channel,address,payload,status) VALUES (%s,%s,%s,%s,'pending')"), (key, channel, address, payload))
+            self._put(db, "test_broadcast_last", now)
+            self._put(db, "test_broadcast_key", key)
+            return {"status": "queued", "key": key, "queued": len(recipients)}
+
+    def delivery_counts(self, event_key):
+        with self.connect() as db:
+            rows = db.execute(self.sql("SELECT status,COUNT(*) FROM deliveries WHERE event_key=%s GROUP BY status"), (event_key,)).fetchall()
+        return dict(rows)
 
     def complete_delivery(self, key, channel, address, successful, attempts):
         with self.connect() as db:

@@ -13,7 +13,7 @@ from configuration import bootstrap_from_env
 from email_api import send_email
 from store import Store
 from telegram_bot import bot_username
-from watcher import tick
+from watcher import broadcast_test, tick
 
 load_dotenv()
 for name in ("APP_SECRET_KEY", "DATA_ENCRYPTION_KEY", "CRON_SECRET"):
@@ -40,7 +40,7 @@ app.jinja_env.globals["csrf"] = csrf
 
 @app.before_request
 def protect_post():
-    if request.method == "POST" and request.endpoint != "scheduled_tick":
+    if request.method == "POST" and request.endpoint not in {"scheduled_tick", "test_broadcast"}:
         supplied = request.form.get("csrf", "")
         expected = session.get("csrf", "")
         if not expected or not hmac.compare_digest(supplied.encode(), expected.encode()):
@@ -136,10 +136,20 @@ def scheduled_tick():
     return jsonify(result), (200 if result["ok"] else 503)
 
 
+@app.post("/api/test-broadcast")
+def test_broadcast():
+    require_cron_secret()
+    if request.get_json(silent=True) != {"confirm": "SEND_TEST_TO_ALL"}:
+        abort(400)
+    result = broadcast_test()
+    status = 200 if result["ok"] else 429 if result["status"] == "rate_limited" else 409
+    return jsonify(result), status
+
+
 @app.get("/api/status")
 def watcher_status():
     require_cron_secret()
-    state = store.get_many(("worker_heartbeat", "last_check", "last_success", "last_error", "last_error_phase", "notifications_enabled"))
+    state = store.get_many(("worker_heartbeat", "last_check", "last_success", "last_error", "last_error_phase", "notifications_enabled", "test_broadcast_last", "test_broadcast_key"))
     try:
         heartbeat_age = max(0, round(time.time() - float(state["worker_heartbeat"])))
     except (KeyError, TypeError, ValueError):
@@ -160,6 +170,11 @@ def watcher_status():
         "seen": seen,
         "active_recipients": {"email": recipients.get("email", 0), "telegram": recipients.get("telegram", 0)},
         "deliveries": deliveries,
+        "last_test_broadcast": {
+            "key": state["test_broadcast_key"],
+            "queued_at": state.get("test_broadcast_last"),
+            "deliveries": store.delivery_counts(state["test_broadcast_key"]),
+        } if state.get("test_broadcast_key") else None,
     })
 
 
