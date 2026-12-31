@@ -1,5 +1,10 @@
 # Tiến độ — IUH Watch
 
+## 31/12: chạy lại CI trên PR #3
+
+- Ảnh GitHub cho thấy PR #3 vẫn **Draft** và ghi “Draft pull requests cannot be merged”. Dòng “Merging can be performed automatically” chỉ xác nhận nhánh không còn xung đột với `main`, không phải đã tự merge.
+- Push checkpoint này lên `feat/public-subscriptions-rebased` để GitHub tạo lượt check `ci` mới. Không thay đổi mã ứng dụng hoặc worker.
+
 ## 31/12: đồng bộ CI với branch rules
 
 - Branch rules của anh yêu cầu check `ci`, trong khi workflow cũ tạo check `Check public subscriptions and OCR`. Đã đổi ID và tên job thành `ci`, giữ đúng một job với kiểm tra dependency, cú pháp, file riêng tư, OCR và trang đăng ký công khai. Đã ghi hướng dẫn chọn required check trong README.
