@@ -1,5 +1,11 @@
 # Tiến độ — IUH Watch
 
+## 31/12: kiểm tra 10 lượt đăng nhập web IUH thật
+
+- Thêm `tools/live_iuh_check.py`: mỗi lượt mở phiên web riêng, dùng OCR và hàm đăng nhập của worker, đọc mục Đăng ký tham gia, không thay đổi mốc bài đã xem hay gửi thông báo.
+- Chạy 10 lượt tuần tự với tài khoản worker hiện có: 10/10 lượt đăng nhập và đọc bảng thành công; mỗi lượt có 1 hoạt động, cùng một ID. Hoạt động hiện tại đã đủ số lượng. Lần kiểm tra này không chứng minh phát tin cho người đăng ký vì không có hoạt động mới và không gửi tin thử.
+- Cách chạy lại: `.\.venv-ci\Scripts\python.exe tools\live_iuh_check.py --runs 10 --pause 3`. Dữ liệu đăng nhập chỉ đọc từ môi trường hoặc database hiện có; đầu ra không chứa mật khẩu.
+
 ## 31/12: giải thích và sửa lượt CI bị hủy trên PR #4
 
 - Lượt CI của commit `3d68cd7` hiện `Cancelled`, không phải kiểm tra ứng dụng thất bại. GitHub ghi `Canceling since a higher priority waiting request for ci-refs/pull/4/merge exists`; lượt `9d8a433` mới hơn đã qua toàn bộ check.
