@@ -28,6 +28,8 @@ py -m venv .venv
 
 Mở <http://127.0.0.1:5000/>. Web khởi động một worker nền. Worker cần tiến trình máy chủ luôn chạy để quét IUH và nhận lệnh bot. Mặc định kiểm tra IUH mỗi 60 giây (`POLL_SECONDS`, giới hạn 30–3600).
 
+Muốn thử riêng giao diện Email khi chưa cấu hình nhà cung cấp gửi thư, chạy `.\.venv-ci\Scripts\python.exe tools\local_email_trial.py --port 5051`. Mở <http://127.0.0.1:5051/> để đăng ký và <http://127.0.0.1:5051/__local_test_code> để xem mã 6 số. Bản thử chỉ nghe trên máy này, dùng SQLite tạm, không đăng nhập IUH và không gửi Email/Telegram thật; dừng tiến trình sẽ xóa database tạm.
+
 ## Triển khai Render
 
 `render.yaml` tạo web service. Đặt `APP_SECRET_KEY`, `DATA_ENCRYPTION_KEY`, `CRON_SECRET`, `DATABASE_URL`, `IUH_USERNAME`, `IUH_PASSWORD`, `TELEGRAM_BOT_TOKEN`, `BREVO_API_KEY` và `BREVO_SENDER_EMAIL` trong môi trường Render; giữ `COOKIE_SECURE=1`, `REQUIRE_DATABASE_URL=1` và `AUTO_WATCHER=1`. Tạo **API key** trong Brevo, đăng ký/xác minh địa chỉ gửi ở **Senders**, rồi dùng chính địa chỉ đó cho `BREVO_SENDER_EMAIL`. API key của Brevo khác SMTP key. Với database cũ, phải dùng đúng `DATA_ENCRYPTION_KEY` để đọc tài khoản IUH đã lưu. Nếu tạo database mới, cặp `IUH_USERNAME`/`IUH_PASSWORD` được mã hóa và lưu lúc khởi động đầu tiên.

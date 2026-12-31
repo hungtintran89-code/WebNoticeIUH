@@ -1,5 +1,10 @@
 # Tiến độ — IUH Watch
 
+## 31/12: chạy thử luồng Email mới trên localhost
+
+- Local `.env` hiện không có cấu hình Brevo/Gmail. Tạo `tools/local_email_trial.py` để chạy app thật trên `127.0.0.1:5051` với SQLite tạm, worker tắt và mail giả; mã 6 số xem tại `/__local_test_code`. Bản thử không dùng IUH, Supabase, Telegram hoặc gửi thư thật.
+- Server local đã chạy; `GET /` trả HTTP 200. Kiểm tra HTTP trọn luồng đạt: xin mã, nhập mã thấy `Đã đăng ký nhận tin`, bấm hủy rồi trở về form đăng ký. Cổng 5051 đang dùng cho anh thử thủ công.
+
 ## 31/12: xác minh Email là đăng ký nhận tin ngay
 
 - Theo yêu cầu mới, nhập đúng mã 6 số lập tức upsert `subscribers` Email với `enabled=1`; không còn nút đăng ký riêng. Trang hiển thị `Đã đăng ký nhận tin` và nút `Hủy đăng ký nhận tin`.
