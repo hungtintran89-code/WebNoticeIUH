@@ -61,6 +61,29 @@ def main():
             raise RuntimeError("Verified Email was not saved as unsubscribed")
         if client.post("/email/subscribe", data={"csrf": csrf}).status_code != 302 or not store.subscriber_enabled("email", address):
             raise RuntimeError("Verified Email was not subscribed")
+        store.set_subscriber("telegram", "111", True)
+        store.set_subscriber("telegram", "222", True)
+        store.set_subscriber("email", "disabled@example.com", False)
+        store.set_monitoring(True)
+        generation = store.get("config_generation")
+        first = {"key": "activity-1", "title": "Old activity"}
+        second = {"key": "activity-2", "title": "New activity"}
+        if not store.apply_snapshot([first], "worker", generation)["baseline_created"]:
+            raise RuntimeError("Initial IUH snapshot was not saved as baseline")
+        if store.pending_notifications():
+            raise RuntimeError("Initial IUH snapshot generated an old notice")
+        store.apply_snapshot([first, second], "worker", generation)
+        pending = store.pending_notifications()
+        if len(pending) != 1 or pending[0]["key"] != second["key"]:
+            raise RuntimeError("New IUH activity was not queued once")
+        store.queue_subscriber_deliveries(second["key"], second)
+        recipients = {(channel, recipient) for _, channel, recipient, _, _ in store.due_deliveries()}
+        if recipients != {("email", address), ("telegram", "111"), ("telegram", "222")}:
+            raise RuntimeError("New IUH activity was not queued for every enabled subscriber")
+        store.notification_sent(second["key"])
+        store.apply_snapshot([first, second], "worker", generation)
+        if store.pending_notifications():
+            raise RuntimeError("Repeated IUH snapshot generated a duplicate notice")
         from email_api import send_email
         with patch.dict(os.environ, {"BREVO_API_KEY": "ci-only-key", "BREVO_SENDER_EMAIL": "sender@example.com"}):
             with patch("email_api.requests.post") as post:
@@ -73,7 +96,7 @@ def main():
                     raise RuntimeError("Brevo request missing credentials or recipient")
                 if kwargs["json"]["textContent"] != "New IUH activity":
                     raise RuntimeError("Brevo request missing message body")
-    print("OCR models, public page, CSRF, health, Email subscription and Brevo request: passed")
+    print("OCR models, public page, Email subscription, subscriber fanout and Brevo request: passed")
 
 
 if __name__ == "__main__":
