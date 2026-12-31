@@ -1,5 +1,11 @@
 # Tiến độ — IUH Watch
 
+## 31/12: giải thích và sửa lượt CI bị hủy trên PR #4
+
+- Lượt CI của commit `3d68cd7` hiện `Cancelled`, không phải kiểm tra ứng dụng thất bại. GitHub ghi `Canceling since a higher priority waiting request for ci-refs/pull/4/merge exists`; lượt `9d8a433` mới hơn đã qua toàn bộ check.
+- Workflow dùng `cancel-in-progress: true`, nên commit liên tiếp trên cùng PR hủy lượt đang chạy. Đã bỏ khối `concurrency` để mỗi lượt CI hoàn thành và tránh dấu đỏ do hủy tự động. Check bắt buộc vẫn là job `ci`; không đổi các bước kiểm tra.
+- Lịch sử cũ vẫn có thể hiển thị lượt bị hủy; xem kết quả check tại commit mới nhất khi quyết định merge. Chờ lượt CI mới sau push để xác nhận cấu hình mới.
+
 ## 31/12: chuyển mail sang Brevo HTTPS cho Render Free
 
 - `email_api.py` ưu tiên Brevo Transactional Email API khi có `BREVO_API_KEY`, dùng `BREVO_SENDER_EMAIL` đã xác minh; nếu không có API key thì giữ đường Gmail SMTP cũ cho local. Cả mã xác nhận lẫn thông báo hoạt động dùng chung hàm gửi mail.
