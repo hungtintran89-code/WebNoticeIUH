@@ -20,7 +20,7 @@ BASE = "https://doantn.iuh.edu.vn/"
 LOGIN = urljoin(BASE, "login.html")
 EVENTS = urljoin(BASE, "doanvien.html")
 CAPTCHA = urljoin(BASE, "captcha/captcha.php")
-HTTP_TIMEOUT = (5, 20)
+HTTP_TIMEOUT = (10, 20)
 LOCK = threading.Lock()
 _ocr = None
 
@@ -40,6 +40,17 @@ def recognize_captcha(image_bytes):
     return recognize(image_bytes, ocr_engine())
 
 
+def get_page(session, url):
+    """Retry one failed TCP connection for read-only IUH requests."""
+    for attempt in range(2):
+        try:
+            return session.get(url, timeout=HTTP_TIMEOUT)
+        except requests.exceptions.ConnectTimeout:
+            if attempt:
+                raise
+            time.sleep(1)
+
+
 def logged_in(response):
     if response.status_code != 200 or "login.html" in response.url:
         return False
@@ -56,7 +67,7 @@ def login(session, username, password, max_attempts=3, max_captcha_images=20):
         raise ValueError("max_captcha_images must be between 1 and 20")
     # Bounded attempts avoid hammering the school's login and account lockout.
     for attempt in range(max_attempts):
-        entry = session.get(LOGIN, timeout=HTTP_TIMEOUT)
+        entry = get_page(session, LOGIN)
         entry.raise_for_status()
         form = BeautifulSoup(entry.text, "html.parser").select_one("#frmLogin")
         if form is None:
@@ -64,7 +75,7 @@ def login(session, username, password, max_attempts=3, max_captcha_images=20):
         # Preserve the CSRF token and other hidden fields from this session's form.
         fields = {node["name"]: node.get("value", "") for node in form.select('input[type="hidden"][name]')}
         for _ in range(max_captcha_images):
-            captcha = session.get(CAPTCHA, timeout=HTTP_TIMEOUT)
+            captcha = get_page(session, CAPTCHA)
             captcha.raise_for_status()
             code = recognize_captcha(captcha.content)
             if code:
@@ -73,7 +84,7 @@ def login(session, username, password, max_attempts=3, max_captcha_images=20):
             raise RuntimeError("IUH_CAPTCHA_UNREADABLE")
         fields.update({"mssv": username, "password": password, "security_code": code, "btLogin": "Đăng nhập"})
         session.post(LOGIN, data=fields, timeout=HTTP_TIMEOUT).raise_for_status()
-        response = session.get(EVENTS, timeout=HTTP_TIMEOUT)
+        response = get_page(session, EVENTS)
         if logged_in(response):
             return response
         if attempt < max_attempts - 1:
@@ -185,6 +196,7 @@ def tick(manual=False):
 
 def _tick(store=None, manual=False, owner=None):
     store = store or Store()
+    phase = "configuration"
     enabled = store.get("notifications_enabled", "0") == "1"
     if not enabled and not manual:
         return {"ok": True, "status": "paused"}
@@ -201,20 +213,24 @@ def _tick(store=None, manual=False, owner=None):
         saved_cookies = store.get("cookies")
         if saved_cookies:
             session.cookies.update(unseal(saved_cookies))
-        response = session.get(EVENTS, timeout=HTTP_TIMEOUT)
+        phase = "fetch_events"
+        response = get_page(session, EVENTS)
         if not logged_in(response):
             if time.time() - last_failure < 600:
                 return {"ok": False, "status": "login_cooldown"}
             try:
+                phase = "login"
                 response = login(session, config["username"], config["password"])
-            except Exception:
-                store.put("last_login_failure", str(time.time()))
+            except Exception as exc:
+                if str(exc) in {"IUH_LOGIN_FAILED", "IUH_CAPTCHA_UNREADABLE", "IUH_INVALID_CREDENTIALS"}:
+                    store.put("last_login_failure", str(time.time()))
                 raise
             store.put("last_login_failure", "0")
         if owner and not store.renew_lease(owner):
             return {"ok": True, "status": "superseded"}
         if store.get("config_generation", "0") != generation:
             return {"ok": True, "status": "superseded"}
+        phase = "parse_events"
         items = parse_events(response.text)
         if not items:
             page = BeautifulSoup(response.text, "html.parser")
@@ -222,6 +238,7 @@ def _tick(store=None, manual=False, owner=None):
             headers = " ".join(th.get_text(" ", strip=True) for th in tab.select("th")) if tab else ""
             if tab is None or "Hoạt động" not in headers or "Đăng ký" not in headers:
                 raise RuntimeError("IUH_EVENT_TABLE_EMPTY_OR_CHANGED")
+        phase = "save_events"
         applied = store.apply_snapshot(
             items,
             config["username"],
@@ -233,6 +250,7 @@ def _tick(store=None, manual=False, owner=None):
         if applied is None:
             return {"ok": True, "status": "superseded"}
         sent = 0
+        phase = "send_notifications"
         for notification in store.pending_notifications():
             if (
                 store.get("notifications_enabled", "0") != "1"
@@ -274,7 +292,7 @@ def _tick(store=None, manual=False, owner=None):
             "TELEGRAM_SEND_FAILED",
         }
         error = str(exc) if str(exc) in allowed else type(exc).__name__
-        store.put("last_error", error)
+        store.put_many({"last_error": error, "last_error_phase": phase})
         return {"ok": False, "status": error}
     finally:
         if session is not None:
