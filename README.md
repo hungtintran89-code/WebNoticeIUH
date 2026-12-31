@@ -38,4 +38,10 @@ Local dùng `data/watch.sqlite3`, production dùng PostgreSQL qua `DATABASE_URL`
 
 Worker đăng nhập IUH bằng cookie cùng phiên, đọc CAPTCHA bằng các mô hình OCR ONNX cục bộ, rồi đọc ID hoạt động trong bảng Đăng ký tham gia. OCR có thể sai; worker giới hạn số lần thử và thử lại ở chu kỳ sau. Tin gửi lỗi được giữ để thử lại với khoảng chờ. Telegram/email không cung cấp giao dịch chung với database, nên nếu mạng mất sau khi dịch vụ đã nhận tin, có thể có một tin lặp.
 
-CI có một job kiểm tra dependency, cú pháp, file riêng tư, nạp OCR và trang đăng ký công khai. Không dùng tài khoản IUH, bot hay Gmail thật trong CI. Xem [Y_TUONG_CHINH.md](Y_TUONG_CHINH.md), [TASKS.md](TASKS.md) và [PROGRESS.md](PROGRESS.md) để tiếp tục công việc.
+## CI trên GitHub
+
+Workflow `.github/workflows/ci.yml` chạy khi có PR vào `main`, push lên `main`, hoặc khi anh bấm **Run workflow**. Nó có đúng một job tên **`ci`**: cài dependency, kiểm tra tương thích và cú pháp, loại file riêng tư, nạp OCR, rồi kiểm tra trang đăng ký, CSRF và health bằng database tạm. CI không đăng nhập IUH hoặc gửi Telegram/Email thật; các thông tin đó không cần đặt trong GitHub Secrets cho workflow này.
+
+Trong branch rules cho `main`, ở **Require status checks to pass**, chọn đúng check **`ci`** từ GitHub Actions. Xóa check tên cũ **`Check public subscriptions and OCR`** nếu đã thêm; nếu để cả hai, PR mới có thể bị chờ một check không còn được tạo. Sau khi push nhánh hoặc cập nhật PR, xem job `ci` trong tab **Checks** của PR. Không cần bật yêu cầu coverage, deploy hay các check khác để dùng workflow hiện tại.
+
+Xem [Y_TUONG_CHINH.md](Y_TUONG_CHINH.md), [TASKS.md](TASKS.md) và [PROGRESS.md](PROGRESS.md) để tiếp tục công việc.
