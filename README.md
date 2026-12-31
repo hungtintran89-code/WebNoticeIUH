@@ -40,6 +40,19 @@ Worker quét IUH mặc định sau mỗi 60 giây kể từ khi lượt trước
 
 `GET /api/status` với header `X-Cron-Secret` giống Render trả về heartbeat worker, lần quét cuối, lỗi và giai đoạn lỗi, số hoạt động đã lưu cùng số người nhận Email/Telegram đang bật. Endpoint không trả địa chỉ người nhận hoặc tài khoản IUH. `/health` chỉ xác nhận web trả lời. Sau lần quét IUH thành công đầu tiên, `events` và `seen` sẽ có mốc hoạt động; các bảng hàng gửi chỉ có dữ liệu khi xuất hiện hoạt động mới sau mốc.
 
+## Thử một hoạt động mới và phát tin
+
+Chạy `.\.venv-ci\Scripts\python.exe tools\simulate_activity.py` để mô phỏng trang IUH có thêm một hoạt động. Script dùng SQLite tạm, 2 Email và 2 Telegram giả, không truy cập web trường và không gửi tin ra ngoài; nó xác nhận mốc đầu, fanout cho 4 người và không gửi trùng.
+
+Sau khi triển khai nhánh có endpoint mới trên Render, có thể phát **một tin thử thật** tới tất cả người đang bật nhận bằng `tools/send_test_broadcast.py`. File này đọc `CRON_SECRET` từ `.env` local; giá trị phải trùng Render. Lệnh đầu chỉ xem số người nhận và trạng thái, lệnh có `--send` mới gửi:
+
+```powershell
+.\.venv-ci\Scripts\python.exe tools\send_test_broadcast.py --url https://webnoticeiuh.onrender.com
+.\.venv-ci\Scripts\python.exe tools\send_test_broadcast.py --url https://webnoticeiuh.onrender.com --send
+```
+
+Tin thử ghi rõ `[THỬ NGHIỆM]` và nói không có hoạt động IUH mới. Server xác thực `X-Cron-Secret`, chỉ cho tạo một đợt mỗi giờ, xếp hàng gửi cho từng `subscribers.enabled=1` và báo số đã gửi/chờ. Nó không tạo bài trên web trường, không ghi vào `events` hoặc `seen`. `GET /api/status` cho xem lại kết quả đợt thử; hàng gửi lỗi được worker thử lại ngay cả khi quét IUH thất bại. Kết quả `sent` nghĩa là nhà cung cấp đã nhận yêu cầu gửi, không chứng minh người dùng đã mở tin.
+
 **Render Free gửi mail bằng Brevo HTTPS API:** mã gọi `POST https://api.brevo.com/v3/smtp/email` cho cả mã xác nhận và thông báo hoạt động. Gmail SMTP vẫn dành cho local hoặc Render trả phí, vì Render Free chặn các cổng SMTP 25/465/587. Với gói Brevo Free, giới hạn hiện tại là 300 email/ngày, tính cả mã xác nhận và từng người nhận thông báo. Nếu chưa có `BREVO_API_KEY`, app rơi về Gmail SMTP; trên Render Free đường này sẽ không gửi được.
 
 ## Dữ liệu và kỹ thuật
