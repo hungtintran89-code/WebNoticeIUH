@@ -34,6 +34,10 @@ Mở <http://127.0.0.1:5000/>. Web khởi động một worker nền. Worker c�
 
 `DATABASE_URL` phải trỏ tới PostgreSQL bền vững. Render Free ngủ sau 15 phút không có request đến. Anh có thể dùng cron bên ngoài gọi `GET https://<ten-service>.onrender.com/health` mỗi 10 phút để giữ web thức; `/health` không tự quét IUH. Nếu cron ngừng hoặc Render bảo trì, worker cũng ngừng trong thời gian đó. Vercel phù hợp đặt giao diện tĩnh riêng, nhưng tiến trình worker và polling Telegram cần nơi chạy liên tục; cấu hình hiện tại chỉ triển khai app trên Render.
 
+Worker quét IUH mặc định sau mỗi 60 giây kể từ khi lượt trước kết thúc. GET tới IUH chờ kết nối tối đa 12 giây, chờ dữ liệu tối đa 25 giây và thử tối đa 2 lần khi bị timeout. Có thể chỉnh `IUH_CONNECT_TIMEOUT` (5–30), `IUH_READ_TIMEOUT` (10–60), `IUH_GET_ATTEMPTS` (1–3) trong môi trường Render; đây là giới hạn cho từng request, không phải toàn bộ lượt quét. Nếu Render vẫn luôn `ConnectTimeout`, cần kiểm tra đường mạng từ Render tới IUH; tăng timeout không bảo đảm giải quyết được tuyến bị chặn.
+
+`GET /api/status` với header `X-Cron-Secret` giống Render trả về heartbeat worker, lần quét cuối, lỗi và giai đoạn lỗi, số hoạt động đã lưu cùng số người nhận Email/Telegram đang bật. Endpoint không trả địa chỉ người nhận hoặc tài khoản IUH. `/health` chỉ xác nhận web trả lời. Sau lần quét IUH thành công đầu tiên, `events` và `seen` sẽ có mốc hoạt động; các bảng hàng gửi chỉ có dữ liệu khi xuất hiện hoạt động mới sau mốc.
+
 **Render Free gửi mail bằng Brevo HTTPS API:** mã gọi `POST https://api.brevo.com/v3/smtp/email` cho cả mã xác nhận và thông báo hoạt động. Gmail SMTP vẫn dành cho local hoặc Render trả phí, vì Render Free chặn các cổng SMTP 25/465/587. Với gói Brevo Free, giới hạn hiện tại là 300 email/ngày, tính cả mã xác nhận và từng người nhận thông báo. Nếu chưa có `BREVO_API_KEY`, app rơi về Gmail SMTP; trên Render Free đường này sẽ không gửi được.
 
 ## Dữ liệu và kỹ thuật

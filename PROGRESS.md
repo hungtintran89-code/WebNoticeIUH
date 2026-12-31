@@ -1,5 +1,12 @@
 # Tiến độ — IUH Watch
 
+## 31/12: nâng cấp quan sát và độ bền worker
+
+- Sửa Telegram polling: trước đây update cũ/nhóm bị bỏ qua trước khi lưu offset, có thể khiến bot kẹt ở 100 update cũ và không tới `/start` mới. Nay luôn tiến offset sau update đã xử lý hoặc bỏ qua; vẫn giữ lại update nếu gửi xác nhận thất bại để thử tiếp.
+- GET IUH nay thử lại khi `ConnectTimeout` hoặc `ReadTimeout`; timeout và số lần thử có thể chỉnh bằng `IUH_CONNECT_TIMEOUT`, `IUH_READ_TIMEOUT`, `IUH_GET_ATTEMPTS` với giới hạn rõ ràng. Mặc định 12 giây kết nối, 25 giây đọc, 2 lần thử. Đây chưa phải bằng chứng Render đã nối được IUH.
+- Thêm `GET /api/status` bảo vệ bằng `X-Cron-Secret`, trả heartbeat, lần quét/lỗi/giai đoạn lỗi, số `events`/`seen`, số người nhận đang bật và trạng thái hàng gửi; không xuất tài khoản, địa chỉ hay token.
+- Smoke check offline đạt cho retry timeout, Telegram `/start` sau 100 update bị bỏ qua, lưu Email, fanout 1 Email + 2 Telegram, endpoint trạng thái và request Brevo giả. Cần triển khai nhánh mới rồi kiểm tra `last_success`, `events`, `seen` trên Render/Supabase.
+
 ## 31/12: xác nhận worker production chưa lưu được sự kiện
 
 - Supabase SQL do anh chạy cho thấy heartbeat và `last_check` có thời gian mới, nhưng `last_success = NULL`, `last_error = ConnectTimeout`, `events = 0`, `seen = 0`. Worker có chạy, nhưng chưa có ảnh chụp IUH nào lưu thành công trong Supabase. Render `/api/tick` cũng hai lần trả HTTP 503 `ConnectTimeout`; máy local đã đọc được 1 hoạt động ở 10/10 lượt trước đó.
