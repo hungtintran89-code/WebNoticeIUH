@@ -36,15 +36,19 @@ def main():
         if not args.send:
             print("Preview only. Add --send to send one labeled test message.", flush=True)
             return
-        for attempt in range(6):
+        for attempt in range(12):
             response = requests.post(
                 base + "/api/test-broadcast",
                 headers=headers,
                 json={"confirm": "SEND_TEST_TO_ALL"},
                 timeout=(10, 175),
             )
-            result = response.json()
-            if response.status_code != 409 or result.get("status") != "busy" or attempt == 5:
+            try:
+                result = response.json()
+            except ValueError:
+                print(json.dumps({"http_status": response.status_code, "error": "NonJSONResponse", "content_type": response.headers.get("content-type", "")}), file=sys.stderr, flush=True)
+                raise SystemExit(1) from None
+            if response.status_code != 409 or result.get("status") != "busy" or attempt == 11:
                 print(json.dumps({"http_status": response.status_code, "result": result}), flush=True)
                 if response.status_code != 200:
                     raise SystemExit(1)
