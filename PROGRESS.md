@@ -1,5 +1,10 @@
 # Tiến độ — IUH Watch
 
+## 31/12: đo 100 lượt đăng nhập IUH
+
+- Anh yêu cầu chạy 100 phiên đăng nhập thật, thống kê thành công/thất bại và sửa OCR nếu gặp lỗi. `benchmark_login.py` dùng cookie mới cho mỗi phiên, tối đa một lần gửi form/phiên, tối thiểu 5 giây giữa hai phiên; dừng ngay khi gặp lỗi để phân tích. Ảnh CAPTCHA và báo cáo nằm trong `data/benchmark-100-20261231/`, không đưa lên Git.
+- Đã nâng giới hạn từ 50 lên 100 và đang chuẩn bị chạy. Không chạy test giao diện hoặc bộ test khác theo yêu cầu.
+
 ## 31/12: một nguồn IUH, nhiều người nhận — trạng thái hiện tại
 
 - Nhánh `feat/minimal-email-telegram` bắt đầu từ `main`; worker tiếp tục dùng một tài khoản IUH riêng được mã hóa trong database. Giao diện công khai không nhận MSSV hay mật khẩu.
