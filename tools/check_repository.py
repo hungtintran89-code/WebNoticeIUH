@@ -37,6 +37,7 @@ def check():
             "IUH_PASSWORD",
             "TELEGRAM_BOT_TOKEN",
             "SMTP_APP_PASSWORD",
+            "BREVO_API_KEY",
         )
         if private.get(key)
     ]

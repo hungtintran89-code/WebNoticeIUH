@@ -1,5 +1,22 @@
 # Tiến độ — IUH Watch
 
+## 31/12: giải thích và sửa lượt CI bị hủy trên PR #4
+
+- Lượt CI của commit `3d68cd7` hiện `Cancelled`, không phải kiểm tra ứng dụng thất bại. GitHub ghi `Canceling since a higher priority waiting request for ci-refs/pull/4/merge exists`; lượt `9d8a433` mới hơn đã qua toàn bộ check.
+- Workflow dùng `cancel-in-progress: true`, nên commit liên tiếp trên cùng PR hủy lượt đang chạy. Đã bỏ khối `concurrency` để mỗi lượt CI hoàn thành và tránh dấu đỏ do hủy tự động. Check bắt buộc vẫn là job `ci`; không đổi các bước kiểm tra.
+- Lịch sử cũ vẫn có thể hiển thị lượt bị hủy; xem kết quả check tại commit mới nhất khi quyết định merge. Chờ lượt CI mới sau push để xác nhận cấu hình mới.
+
+## 31/12: chuyển mail sang Brevo HTTPS cho Render Free
+
+- `email_api.py` ưu tiên Brevo Transactional Email API khi có `BREVO_API_KEY`, dùng `BREVO_SENDER_EMAIL` đã xác minh; nếu không có API key thì giữ đường Gmail SMTP cũ cho local. Cả mã xác nhận lẫn thông báo hoạt động dùng chung hàm gửi mail.
+- Đã thêm hai biến Brevo vào `.env.example`, `create_env.py`, `render.yaml` và bộ kiểm tra không lộ key; cập nhật README/TASKS. Anh sẽ tự dùng cron ngoài gọi `/health` mỗi 10 phút; cron chưa được cấu hình trong repo.
+- Smoke check cục bộ đã đạt: OCR, trang công khai, CSRF, health và request Brevo giả; kiểm tra file riêng tư cũng đạt. Không gửi mail thật. PR #3 đã merge trước lúc push phần Brevo, nên đã mở [draft PR #4](https://github.com/hungtintran89-code/WebNoticeIUH/pull/4) chỉ chứa thay đổi mail mới để CI chạy. Còn cần thử gửi thật sau khi anh đặt key cùng sender đã xác minh trên Render. Không đưa API key vào Git.
+
+## 31/12: cấu hình Gmail để gửi cho người nhận
+
+- Đã xác nhận mã gửi mail đọc `SMTP_USER` và `SMTP_APP_PASSWORD`, gửi bằng `smtp.gmail.com:465`. `.env` hiện có nhưng hai biến mail chưa được đặt; không ghi giá trị bí mật vào Git.
+- Render blueprint hiện chọn `plan: free`. Theo tài liệu Render, web service Free chặn cổng SMTP 25/465/587, nên Gmail App Password chỉ đủ để chạy trên máy hoặc Render web service trả phí. README đã ghi hai đường triển khai rõ ràng; không tự đổi plan phát sinh chi phí.
+
 ## 31/12: chạy lại CI trên PR #3
 
 - Ảnh GitHub cho thấy PR #3 vẫn **Draft** và ghi “Draft pull requests cannot be merged”. Dòng “Merging can be performed automatically” chỉ xác nhận nhánh không còn xung đột với `main`, không phải đã tự merge.

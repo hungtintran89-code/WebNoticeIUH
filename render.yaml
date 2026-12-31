@@ -19,9 +19,9 @@ services:
         sync: false
       - key: TELEGRAM_BOT_TOKEN
         sync: false
-      - key: SMTP_USER
+      - key: BREVO_API_KEY
         sync: false
-      - key: SMTP_APP_PASSWORD
+      - key: BREVO_SENDER_EMAIL
         sync: false
       - key: DATABASE_URL
         sync: false

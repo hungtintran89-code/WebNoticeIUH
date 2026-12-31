@@ -20,6 +20,8 @@ values = {
     "IUH_USERNAME": "",
     "IUH_PASSWORD": "",
     "TELEGRAM_BOT_TOKEN": "",
+    "BREVO_API_KEY": "",
+    "BREVO_SENDER_EMAIL": "",
     "SMTP_USER": "",
     "SMTP_APP_PASSWORD": "",
 }
