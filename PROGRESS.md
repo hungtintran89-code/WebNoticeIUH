@@ -1,5 +1,12 @@
 # Tiến độ — IUH Watch
 
+## 31/12: làm rõ và lưu bước xác minh Email vào Supabase
+
+- Ảnh Supabase có bốn người nhận `enabled=1`. Trường hợp Email mới của anh chỉ nhập mã 6 số, chưa bấm `Đăng ký nhận qua Email`; luồng cũ giữ email đã xác minh trong cookie phiên nhưng không tạo dòng `subscribers`, nên không thể nhận thông báo.
+- Sau khi mã đúng, `subscribers` nay lưu email với `enabled=0` nếu chưa có; nút đăng ký chuyển sang `enabled=1`. Email đã bật sẵn vẫn giữ nguyên. Giao diện và thông báo xác minh nói rõ còn phải bấm nút đăng ký.
+- Smoke check offline đã đạt: xin mã giả, nhập mã, kiểm tra dòng `enabled=0`, bấm đăng ký và kiểm tra `enabled=1`. Không gửi Email thật, không kết nối Supabase production. Render `/health` trả HTTP 200, nhưng endpoint này không chứng minh DB hoặc worker hoạt động.
+- Đối với lần xác minh trước khi sửa, nếu trình duyệt vẫn còn trạng thái đã xác minh thì anh chỉ cần bấm `Đăng ký nhận qua Email`; nếu không còn, xin mã mới rồi hoàn tất cả hai bước.
+
 ## 31/12: kiểm tra 10 lượt đăng nhập web IUH thật
 
 - Thêm `tools/live_iuh_check.py`: mỗi lượt mở phiên web riêng, dùng OCR và hàm đăng nhập của worker, đọc mục Đăng ký tham gia, không thay đổi mốc bài đã xem hay gửi thông báo.
