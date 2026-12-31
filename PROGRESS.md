@@ -1,5 +1,11 @@
 # Tiến độ — IUH Watch
 
+## 31/12: xác minh Email là đăng ký nhận tin ngay
+
+- Theo yêu cầu mới, nhập đúng mã 6 số lập tức upsert `subscribers` Email với `enabled=1`; không còn nút đăng ký riêng. Trang hiển thị `Đã đăng ký nhận tin` và nút `Hủy đăng ký nhận tin`.
+- Nút hủy dùng phiên Email đã xác minh, chuyển `enabled=0`, hủy các lượt gửi đang chờ và xóa trạng thái xác minh khỏi cookie; người dùng trở về form đăng ký. Không xin mã hủy lần hai. Mã xác minh trong email ghi rõ thao tác này bật nhận thông báo.
+- Smoke check offline đã đạt: mã đúng tự bật nhận, giao diện hiện trạng thái, hủy tắt nhận và loại Email khỏi hàng gửi. Chưa gửi mail thật hoặc triển khai production trong bước này.
+
 ## 31/12: nâng cấp quan sát và độ bền worker
 
 - Sửa Telegram polling: trước đây update cũ/nhóm bị bỏ qua trước khi lưu offset, có thể khiến bot kẹt ở 100 update cũ và không tới `/start` mới. Nay luôn tiến offset sau update đã xử lý hoặc bỏ qua; vẫn giữ lại update nếu gửi xác nhận thất bại để thử tiếp.

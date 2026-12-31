@@ -5,7 +5,7 @@ Một tài khoản IUH riêng cho worker đọc mục **Đăng ký tham gia**. K
 ## Trang nhận tin
 
 - **Telegram:** mở bot từ nút trên web, bấm Start hoặc gửi `/start` để nhận. Gửi `/stop` trong bot để hủy. Mỗi cuộc trò chuyện cá nhân có trạng thái riêng.
-- **Email:** nhập địa chỉ, nhận mã 6 số từ Gmail, nhập mã trên web. Web tra trạng thái địa chỉ trong database và hiện **Đăng ký nhận** hoặc **Hủy nhận**. Hủy nhận cần thêm một mã gửi tới cùng địa chỉ. Mã hết hạn sau 10 phút, tối đa 5 lần nhập sai và mỗi địa chỉ chỉ xin mã mới sau 90 giây.
+- **Email:** nhập địa chỉ, nhận mã 6 số qua kênh gửi mail đã cấu hình, rồi nhập mã trên web. Mã đúng sẽ lập tức bật nhận tin (`subscribers.enabled=1`) và hiện **Đã đăng ký nhận tin** cùng nút **Hủy đăng ký nhận tin**. Bấm hủy trong phiên vừa xác minh sẽ tắt nhận ngay (`enabled=0`) và hủy các lượt gửi đang chờ cho địa chỉ đó. Mã hết hạn sau 10 phút, tối đa 5 lần nhập sai và mỗi địa chỉ chỉ xin mã mới sau 90 giây.
 - Bài đang có khi worker tạo mốc đầu tiên không được gửi dồn; chỉ hoạt động mới sau mốc mới phát tin.
 
 ## Chạy trên máy
@@ -20,7 +20,7 @@ py -m venv .venv
 
 Điền `IUH_USERNAME`, `IUH_PASSWORD`, `TELEGRAM_BOT_TOKEN` và một cách gửi mail vào `.env`. **Brevo:** đặt `BREVO_API_KEY` và `BREVO_SENDER_EMAIL` đã xác minh trong Brevo. **Gmail trên máy:** nếu không có `BREVO_API_KEY`, đặt `SMTP_USER` và `SMTP_APP_PASSWORD`. Khi có cả hai cấu hình, Brevo được ưu tiên. Không đưa các giá trị này vào Git. Nếu `.env` và database đã có từ bản cũ, giữ nguyên chúng; worker tiếp tục dùng tài khoản IUH mã hóa trong database.
 
-Để tạo App Password, bật xác minh 2 bước cho tài khoản Google, mở trang [App passwords](https://myaccount.google.com/apppasswords), tạo một mật khẩu cho IUH Watch rồi điền vào hai biến `SMTP_*`. Không gửi App Password qua chat. Sau khi sửa `.env`, khởi động lại `app.py`. Nhập email của anh trên web, lấy mã 6 số, xác nhận và bấm **Đăng ký nhận** để thử.
+Để tạo App Password, bật xác minh 2 bước cho tài khoản Google, mở trang [App passwords](https://myaccount.google.com/apppasswords), tạo một mật khẩu cho IUH Watch rồi điền vào hai biến `SMTP_*`. Không gửi App Password qua chat. Sau khi sửa `.env`, khởi động lại `app.py`. Nhập email của anh trên web, lấy mã 6 số rồi xác nhận; địa chỉ được bật nhận tin ngay.
 
 ```powershell
 .\.venv\Scripts\python.exe app.py
