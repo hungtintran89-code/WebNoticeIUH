@@ -1,5 +1,10 @@
 # Tiến độ — IUH Watch
 
+## 31/12: đồng bộ CI với branch rules
+
+- Branch rules của anh yêu cầu check `ci`, trong khi workflow cũ tạo check `Check public subscriptions and OCR`. Đã đổi ID và tên job thành `ci`, giữ đúng một job với kiểm tra dependency, cú pháp, file riêng tư, OCR và trang đăng ký công khai. Đã ghi hướng dẫn chọn required check trong README.
+- Kiểm tra cấu hình repo cục bộ đạt: 1 job, tài nguyên đầy đủ, không theo dõi file riêng tư; `git diff --check` đạt. Cần push để quan sát check `ci` thật trên PR #3.
+
 ## 31/12: chạy thử bản mới trên máy
 
 - Đã chạy `app.py` bằng `.venv-ci` ở `http://127.0.0.1:5000/`. Trang chủ trả HTTP 200, có thẻ Telegram và Email, không có trường mật khẩu IUH; `/health` trả `ok=true`.
