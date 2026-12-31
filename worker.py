@@ -26,12 +26,13 @@ def run_loop():
     from configuration import get_config
     from store import Store
     from telegram_bot import poll_commands
-    from watcher import tick
+    from watcher import deliver_pending, tick
 
     store = Store()
     next_due = 0
     last_heartbeat = 0
     last_bot_poll = 0
+    last_delivery_poll = 0
     while not _stop.is_set():
         try:
             now = time.time()
@@ -45,6 +46,14 @@ def run_loop():
                 except Exception as exc:
                     print({"component": "telegram_commands", "error": type(exc).__name__}, flush=True)
                 last_bot_poll = now
+            if now - last_delivery_poll >= 15:
+                try:
+                    delivery = deliver_pending()
+                    if delivery["attempted"]:
+                        print({"component": "deliveries", "sent": delivery["sent"], "failed": delivery["failed"]}, flush=True)
+                except Exception as exc:
+                    print({"component": "deliveries", "error": type(exc).__name__}, flush=True)
+                last_delivery_poll = now
             manual = state.get("manual_check_requested") == "1"
             config = get_config(store)
             enabled = bool(config.get("username") and config.get("password"))

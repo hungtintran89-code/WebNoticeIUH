@@ -176,6 +176,91 @@ def telegram_send(token, chat_id, message):
     return send_message(token, chat_id, message)
 
 
+def delivery_message(item):
+    if item.get("is_test"):
+        return (
+            "[THỬ NGHIỆM] IUH Watch",
+            "[THỬ NGHIỆM] Đây là tin kiểm tra hệ thống IUH Watch. "
+            "Không có hoạt động mới được tạo trên cổng IUH.",
+        )
+    return (
+        "IUH có hoạt động mới",
+        f"IUH có hoạt động mới\n\n{item['title']}\n"
+        f"Điểm: {item['points']} | Hạn đăng ký: {item['deadline']}\n"
+        f"Trạng thái: {item['status']}\n{item['link']}",
+    )
+
+
+def deliver_due(store, owner=None, event_key=None):
+    config = get_config(store)
+    attempted = sent = failed = 0
+    for key, channel, address, item, attempts in store.due_deliveries(event_key=event_key):
+        if owner and not store.renew_lease(owner):
+            break
+        if not store.subscriber_enabled(channel, address):
+            continue
+        subject, message = delivery_message(item)
+        attempted += 1
+        try:
+            if channel == "telegram":
+                telegram_send(config.get("telegram_token", ""), address, message)
+            else:
+                send_email(address, subject, message)
+            store.complete_delivery(key, channel, address, True, attempts)
+            sent += 1
+        except Exception:
+            store.complete_delivery(key, channel, address, False, attempts)
+            failed += 1
+    return {"attempted": attempted, "sent": sent, "failed": failed}
+
+
+def deliver_pending():
+    """Retry queued recipients even when IUH cannot be reached."""
+    if not LOCK.acquire(blocking=False):
+        return {"status": "busy", "attempted": 0, "sent": 0, "failed": 0}
+    store = None
+    owner = uuid.uuid4().hex
+    acquired = False
+    try:
+        store = Store()
+        acquired = store.acquire_lease(owner)
+        if not acquired:
+            return {"status": "busy", "attempted": 0, "sent": 0, "failed": 0}
+        return {"status": "checked", **deliver_due(store, owner=owner)}
+    finally:
+        try:
+            if store is not None and acquired:
+                store.release_lease(owner)
+        finally:
+            LOCK.release()
+
+
+def broadcast_test():
+    """Queue one marked test for all enabled recipients and attempt delivery."""
+    if not LOCK.acquire(blocking=False):
+        return {"ok": False, "status": "busy"}
+    store = None
+    owner = uuid.uuid4().hex
+    acquired = False
+    try:
+        store = Store()
+        acquired = store.acquire_lease(owner)
+        if not acquired:
+            return {"ok": False, "status": "busy"}
+        queued = store.create_test_broadcast()
+        if queued["status"] != "queued":
+            return {"ok": False, **queued}
+        key = queued["key"]
+        sent = deliver_due(store, owner=owner, event_key=key)
+        return {"ok": True, "status": "queued", "key": key, "queued": queued["queued"], **sent, "deliveries": store.delivery_counts(key)}
+    finally:
+        try:
+            if store is not None and acquired:
+                store.release_lease(owner)
+        finally:
+            LOCK.release()
+
+
 def tick(manual=False):
     if not LOCK.acquire(blocking=False):
         return {"ok": True, "status": "busy"}
@@ -265,7 +350,6 @@ def _tick(store=None, manual=False, owner=None):
         )
         if applied is None:
             return {"ok": True, "status": "superseded"}
-        sent = 0
         phase = "send_notifications"
         for notification in store.pending_notifications():
             if (
@@ -277,25 +361,7 @@ def _tick(store=None, manual=False, owner=None):
                 break
             store.queue_subscriber_deliveries(notification["key"], notification["item"])
             store.notification_sent(notification["key"])
-        for key, channel, address, item, attempts in store.due_deliveries():
-            if owner and not store.renew_lease(owner):
-                break
-            if not store.subscriber_enabled(channel, address):
-                continue
-            message = (
-                f"IUH có hoạt động mới\n\n{item['title']}\n"
-                f"Điểm: {item['points']} | Hạn đăng ký: {item['deadline']}\n"
-                f"Trạng thái: {item['status']}\n{item['link']}"
-            )
-            try:
-                if channel == "telegram":
-                    telegram_send(config["telegram_token"], address, message)
-                else:
-                    send_email(address, "IUH có hoạt động mới", message)
-                store.complete_delivery(key, channel, address, True, attempts)
-                sent += 1
-            except Exception:
-                store.complete_delivery(key, channel, address, False, attempts)
+        sent = deliver_due(store, owner=owner)["sent"]
         status = "baseline" if applied["baseline_created"] else "checked" if enabled else "preview"
         return {"ok": True, "status": status, "count": len(items), "sent": sent}
     except Exception as exc:
