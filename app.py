@@ -83,7 +83,7 @@ def email_request():
         return redirect(url_for("index"))
     except Exception:
         store.discard_email_challenge(address)
-        flash("Chưa gửi được mã. Người quản trị cần cấu hình Gmail gửi thư.", "error")
+        flash("Chưa gửi được mã. Người quản trị cần kiểm tra cấu hình gửi Email.", "error")
         return redirect(url_for("index"))
     session["email_pending"] = address
     flash("Đã gửi mã 6 số. Hãy kiểm tra hộp thư của bạn.", "success")
@@ -103,7 +103,10 @@ def email_confirm():
     else:
         session["email_verified"] = address
         session.pop("email_pending", None)
-        flash("Đã xác nhận email. Trạng thái nhận tin hiển thị bên dưới.", "success")
+        if result:
+            flash("Đã xác minh Email. Địa chỉ này đang nhận thông báo.", "success")
+        else:
+            flash("Đã xác minh Email nhưng chưa bật nhận tin. Bấm 'Đăng ký nhận qua Email' để hoàn tất.", "success")
     return redirect(url_for("index"))
 
 

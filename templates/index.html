@@ -32,7 +32,7 @@
       <button class="channel-action cancel-action" type="submit">Hủy nhận qua Email <span aria-hidden="true">→</span></button>
     </form>
     {% else %}
-    <div class="waiting-state">Email này chưa nhận thông báo.</div>
+    <div class="waiting-state">Đã xác minh Email · chưa bật nhận tin. Bấm nút dưới đây để hoàn tất đăng ký.</div>
     <form method="post" action="{{ url_for('email_subscribe') }}">
       <input type="hidden" name="csrf" value="{{ csrf() }}">
       <button class="channel-action email-action" type="submit">Đăng ký nhận qua Email <span aria-hidden="true">→</span></button>
