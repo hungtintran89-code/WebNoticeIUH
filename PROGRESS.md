@@ -1,5 +1,10 @@
 # Tiến độ — IUH Watch
 
+## 31/12: chạy thử bản mới trên máy
+
+- Đã chạy `app.py` bằng `.venv-ci` ở `http://127.0.0.1:5000/`. Trang chủ trả HTTP 200, có thẻ Telegram và Email, không có trường mật khẩu IUH; `/health` trả `ok=true`.
+- Worker nền báo `status=checked`, tức đã hoàn thành một lượt đọc IUH trong phiên chạy thử. Tiến trình web cần tiếp tục chạy để nhận thông báo; nếu máy tắt hoặc phiên tiến trình kết thúc, mở lại bằng lệnh trong README.
+
 ## 31/12: giải quyết xung đột với main mới
 
 - GitHub báo PR #2 không tự merge vì `main` đã nhận PR #1 sau khi nhánh tính năng được tách. Đã fetch `origin/main`, tạo nhánh mới `feat/public-subscriptions-rebased`, merge toàn bộ tính năng công khai và giải quyết các xung đột trong app, giao diện, database, tài liệu và smoke check. Nhánh cũ vẫn được giữ làm bản lưu.
