@@ -1,5 +1,11 @@
 # Tiến độ — IUH Watch
 
+## 31/12: gửi tin thử thật sau khi PR #9 được triển khai
+
+- Render đã có `/api/status` và 6 người đang bật nhận tin: 4 Email, 2 Telegram. Một số lượt gọi báo `busy` khi worker giữ khóa; công cụ CLI nay chờ lâu hơn và báo rõ HTTP nếu phản hồi không phải JSON.
+- Gửi đúng một đợt `[THỬ NGHIỆM]` qua `/api/test-broadcast`: `queued=6`, `sent=6`, `failed=0`. Đọc lại `/api/status` xác nhận `last_test_broadcast.deliveries={"sent":6}`. Đây là trạng thái nhà cung cấp chấp nhận gửi, chưa xác nhận từng người đã đọc.
+- `last_success` của luồng quét IUH vẫn `null`, lỗi gần nhất `ConnectTimeout` ở `fetch_events`; đợt thử chứng minh luồng phân phối từ hàng đợi tới người nhận, chưa chứng minh worker lấy được hoạt động mới từ IUH trên Render.
+
 ## 31/12: mô phỏng hoạt động mới và thêm broadcast thử có nhãn
 
 - Thêm `tools/simulate_activity.py`: trang IUH giả hoàn toàn trên máy, SQLite tạm, 2 Email + 2 Telegram giả, bộ gửi giả. Chạy đạt: mốc đầu 1 hoạt động/0 tin, thêm hoạt động thành 2 `events`/2 `seen` và 4 tin, quét lại 0 tin; không truy cập trường hay gửi ra ngoài.
