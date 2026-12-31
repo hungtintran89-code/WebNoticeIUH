@@ -8,7 +8,9 @@ import secrets
 import sys
 import tempfile
 import time
-from unittest.mock import patch
+from unittest.mock import Mock, patch
+
+import requests
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
@@ -31,7 +33,7 @@ def main():
         })
         from app import app, store
         from captcha_ocr import legacy_engine
-        from watcher import ocr_engine, recognize_captcha
+        from watcher import get_page, ocr_engine, recognize_captcha
 
         ocr_engine()
         legacy_engine()
@@ -39,6 +41,14 @@ def main():
         Image.new("RGB", (100, 40), "white").save(stream, "PNG")
         if recognize_captcha(stream.getvalue()) is not None:
             raise RuntimeError("Blank captcha accepted")
+        mock_session = Mock()
+        expected_page = Mock()
+        mock_session.get.side_effect = [requests.exceptions.ReadTimeout(), expected_page]
+        with patch.dict(os.environ, {"IUH_CONNECT_TIMEOUT": "12", "IUH_READ_TIMEOUT": "25", "IUH_GET_ATTEMPTS": "2"}), patch("watcher.time.sleep"):
+            if get_page(mock_session, "https://doantn.iuh.edu.vn/") is not expected_page:
+                raise RuntimeError("Transient IUH timeout did not retry")
+        if mock_session.get.call_count != 2 or mock_session.get.call_args.kwargs["timeout"] != (12, 25):
+            raise RuntimeError("IUH timeout settings were not applied")
         client = app.test_client()
         page = client.get("/")
         if page.status_code != 200 or b'name="email"' not in page.data or b'name="password"' in page.data:
@@ -93,6 +103,11 @@ def main():
             poll_commands(store)
         if telegram.call_args_list[1].args[2]["offset"] != 101 or not store.subscriber_enabled("telegram", "333"):
             raise RuntimeError("Telegram /start was blocked by older ignored updates")
+        if client.get("/api/status").status_code != 403:
+            raise RuntimeError("Private worker status accepted an unauthenticated request")
+        status = client.get("/api/status", headers={"X-Cron-Secret": os.environ["CRON_SECRET"]})
+        if status.status_code != 200 or status.json["events"] != 2 or status.json["active_recipients"] != {"email": 1, "telegram": 3}:
+            raise RuntimeError("Private worker status did not report saved events and recipients")
         from email_api import send_email
         with patch.dict(os.environ, {"BREVO_API_KEY": "ci-only-key", "BREVO_SENDER_EMAIL": "sender@example.com"}):
             with patch("email_api.requests.post") as post:
@@ -105,7 +120,7 @@ def main():
                     raise RuntimeError("Brevo request missing credentials or recipient")
                 if kwargs["json"]["textContent"] != "New IUH activity":
                     raise RuntimeError("Brevo request missing message body")
-    print("OCR models, public page, Email subscription, Telegram /start, subscriber fanout and Brevo request: passed")
+    print("OCR models, public page, Email subscription, Telegram /start, subscriber fanout, private status and Brevo request: passed")
 
 
 if __name__ == "__main__":

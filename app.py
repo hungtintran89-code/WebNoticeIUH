@@ -3,6 +3,7 @@
 import hmac
 import os
 import re
+import time
 from functools import wraps
 
 from dotenv import load_dotenv
@@ -140,13 +141,44 @@ def email_cancel():
     return redirect(url_for("index"))
 
 
-@app.post("/api/tick")
-def scheduled_tick():
+def require_cron_secret():
     supplied = request.headers.get("X-Cron-Secret", "")
     if not hmac.compare_digest(supplied.encode(), os.environ["CRON_SECRET"].encode()):
         abort(403)
+
+
+@app.post("/api/tick")
+def scheduled_tick():
+    require_cron_secret()
     result = tick()
     return jsonify(result), (200 if result["ok"] else 503)
+
+
+@app.get("/api/status")
+def watcher_status():
+    require_cron_secret()
+    state = store.get_many(("worker_heartbeat", "last_check", "last_success", "last_error", "last_error_phase", "notifications_enabled"))
+    try:
+        heartbeat_age = max(0, round(time.time() - float(state["worker_heartbeat"])))
+    except (KeyError, TypeError, ValueError):
+        heartbeat_age = None
+    with store.connect() as db:
+        events = db.execute("SELECT COUNT(*) FROM events").fetchone()[0]
+        seen = db.execute("SELECT COUNT(*) FROM seen").fetchone()[0]
+        recipients = dict(db.execute("SELECT channel,COUNT(*) FROM subscribers WHERE enabled=1 GROUP BY channel").fetchall())
+        deliveries = dict(db.execute("SELECT status,COUNT(*) FROM deliveries GROUP BY status").fetchall())
+    return jsonify({
+        "worker_heartbeat_age_seconds": heartbeat_age,
+        "last_check": state.get("last_check"),
+        "last_success": state.get("last_success"),
+        "last_error": state.get("last_error"),
+        "last_error_phase": state.get("last_error_phase"),
+        "monitoring_enabled": state.get("notifications_enabled") == "1",
+        "events": events,
+        "seen": seen,
+        "active_recipients": {"email": recipients.get("email", 0), "telegram": recipients.get("telegram", 0)},
+        "deliveries": deliveries,
+    })
 
 
 @app.get("/health")
