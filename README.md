@@ -20,6 +20,8 @@ py -m venv .venv
 
 Điền `IUH_USERNAME`, `IUH_PASSWORD`, `TELEGRAM_BOT_TOKEN`, `SMTP_USER` và `SMTP_APP_PASSWORD` vào `.env`. Với Gmail, `SMTP_USER` là địa chỉ Gmail gửi mã và tin; `SMTP_APP_PASSWORD` là App Password do Google cấp, không phải mật khẩu Gmail thông thường. Không đưa các giá trị này vào Git. Nếu `.env` và database đã có từ bản cũ, giữ nguyên chúng; worker tiếp tục dùng tài khoản IUH mã hóa trong database.
 
+Để tạo App Password, bật xác minh 2 bước cho tài khoản Google, mở trang [App passwords](https://myaccount.google.com/apppasswords), tạo một mật khẩu cho IUH Watch rồi điền vào hai biến `SMTP_*`. Không gửi App Password qua chat. Sau khi sửa `.env`, khởi động lại `app.py`. Nhập email của anh trên web, lấy mã 6 số, xác nhận và bấm **Đăng ký nhận** để thử.
+
 ```powershell
 .\.venv\Scripts\python.exe app.py
 ```
@@ -31,6 +33,8 @@ Mở <http://127.0.0.1:5000/>. Web khởi động một worker nền. Worker c�
 `render.yaml` tạo web service. Đặt `APP_SECRET_KEY`, `DATA_ENCRYPTION_KEY`, `CRON_SECRET`, `DATABASE_URL`, `IUH_USERNAME`, `IUH_PASSWORD`, `TELEGRAM_BOT_TOKEN`, `SMTP_USER`, `SMTP_APP_PASSWORD` trong môi trường Render; giữ `COOKIE_SECURE=1`, `REQUIRE_DATABASE_URL=1` và `AUTO_WATCHER=1`. Với database cũ, phải dùng đúng `DATA_ENCRYPTION_KEY` để đọc tài khoản IUH đã lưu. Nếu tạo database mới, cặp `IUH_USERNAME`/`IUH_PASSWORD` được mã hóa và lưu lúc khởi động đầu tiên.
 
 `DATABASE_URL` phải trỏ tới PostgreSQL bền vững. Render free có thể ngủ khi không có truy cập, nên vòng worker và bot sẽ dừng trong thời gian đó. Muốn thông báo gần thời gian thực cần máy chủ chạy liên tục. Vercel phù hợp đặt giao diện tĩnh riêng, nhưng tiến trình worker và polling Telegram cần nơi chạy liên tục; cấu hình hiện tại chỉ triển khai app trên Render.
+
+**Gmail SMTP không hoạt động trên Render Free:** `email_api.py` kết nối `smtp.gmail.com:465`, nhưng Render Free chặn các cổng SMTP 25/465/587. Nếu muốn giữ Gmail App Password trên Render, chọn web service trả phí và đặt `SMTP_USER`, `SMTP_APP_PASSWORD` trong **Environment → Add variable → Save and deploy**. Nếu giữ Render Free, cần đổi phần gửi mail sang API HTTPS của một nhà cung cấp email; chỉ cấu hình hai biến SMTP sẽ không giải quyết được. Đây là giới hạn mạng của Render, không phải lỗi App Password.
 
 ## Dữ liệu và kỹ thuật
 

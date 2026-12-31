@@ -1,5 +1,10 @@
 # Tiến độ — IUH Watch
 
+## 31/12: cấu hình Gmail để gửi cho người nhận
+
+- Đã xác nhận mã gửi mail đọc `SMTP_USER` và `SMTP_APP_PASSWORD`, gửi bằng `smtp.gmail.com:465`. `.env` hiện có nhưng hai biến mail chưa được đặt; không ghi giá trị bí mật vào Git.
+- Render blueprint hiện chọn `plan: free`. Theo tài liệu Render, web service Free chặn cổng SMTP 25/465/587, nên Gmail App Password chỉ đủ để chạy trên máy hoặc Render web service trả phí. README đã ghi hai đường triển khai rõ ràng; không tự đổi plan phát sinh chi phí.
+
 ## 31/12: chạy lại CI trên PR #3
 
 - Ảnh GitHub cho thấy PR #3 vẫn **Draft** và ghi “Draft pull requests cannot be merged”. Dòng “Merging can be performed automatically” chỉ xác nhận nhánh không còn xung đột với `main`, không phải đã tự merge.
