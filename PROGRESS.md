@@ -1,5 +1,11 @@
 # Tiến độ — IUH Watch
 
+## 31/12: xác nhận worker production chưa lưu được sự kiện
+
+- Supabase SQL do anh chạy cho thấy heartbeat và `last_check` có thời gian mới, nhưng `last_success = NULL`, `last_error = ConnectTimeout`, `events = 0`, `seen = 0`. Worker có chạy, nhưng chưa có ảnh chụp IUH nào lưu thành công trong Supabase. Render `/api/tick` cũng hai lần trả HTTP 503 `ConnectTimeout`; máy local đã đọc được 1 hoạt động ở 10/10 lượt trước đó.
+- Tăng connect timeout IUH từ 5 lên 10 giây, thử lại tối đa một lần cho GET khi `ConnectTimeout`; không đặt cooldown đăng nhập 10 phút cho lỗi mạng. Ghi `last_error_phase` để phân biệt kẹt khi tải trang hoạt động, đăng nhập hay lưu sự kiện. Chưa thể khẳng định thay đổi này khắc phục được nếu tuyến mạng hoặc IP Render bị IUH chặn.
+- Smoke check offline đã đạt: hoạt động đầu tiên tạo baseline, hoạt động mới vào hàng đợi cho 1 Email và 2 Telegram `enabled=1`; người tắt nhận không được xếp hàng, quét lại không tạo thông báo trùng. Đây chưa phải bằng chứng gửi thật từ Render vì production chưa quét IUH thành công.
+
 ## 31/12: kiểm tra production vì `events` chưa có dữ liệu
 
 - Đối chiếu code: `/start` Telegram được worker đọc qua `getUpdates` và ghi `subscribers`; bảng `events` chỉ được ghi sau khi quét IUH thành công. Vì vậy có người nhận trong DB không chứng minh hoạt động IUH đã được lưu.
