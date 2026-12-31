@@ -1,5 +1,11 @@
 # Tiến độ — IUH Watch
 
+## 31/12: chuyển mail sang Brevo HTTPS cho Render Free
+
+- `email_api.py` ưu tiên Brevo Transactional Email API khi có `BREVO_API_KEY`, dùng `BREVO_SENDER_EMAIL` đã xác minh; nếu không có API key thì giữ đường Gmail SMTP cũ cho local. Cả mã xác nhận lẫn thông báo hoạt động dùng chung hàm gửi mail.
+- Đã thêm hai biến Brevo vào `.env.example`, `create_env.py`, `render.yaml` và bộ kiểm tra không lộ key; cập nhật README/TASKS. Anh sẽ tự dùng cron ngoài gọi `/health` mỗi 10 phút; cron chưa được cấu hình trong repo.
+- Còn cần kiểm tra nhẹ request giả, chạy CI và thử gửi thật sau khi anh cấp key trên Render. Không đưa API key vào Git.
+
 ## 31/12: cấu hình Gmail để gửi cho người nhận
 
 - Đã xác nhận mã gửi mail đọc `SMTP_USER` và `SMTP_APP_PASSWORD`, gửi bằng `smtp.gmail.com:465`. `.env` hiện có nhưng hai biến mail chưa được đặt; không ghi giá trị bí mật vào Git.
