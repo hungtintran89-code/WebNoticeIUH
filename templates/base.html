@@ -4,9 +4,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="Không gian riêng để theo dõi hoạt động IUH và nhận thông báo qua Telegram.">
-  <meta name="robots" content="noindex, nofollow">
-  <meta name="theme-color" content="#f8f8f5">
+  <meta name="description" content="Đăng ký nhận thông báo hoạt động IUH qua Telegram hoặc Email.">
+  <meta name="theme-color" content="#edf4fa">
   <meta name="csrf-token" content="{{ csrf() }}">
   <title>{% block title %}IUH Watch{% endblock %}</title>
   <link rel="icon" type="image/svg+xml" href="{{ url_for('static', filename='favicon.svg') }}">
@@ -19,19 +18,7 @@
   <header class="site-header">
     <div class="header-inner">
       {{ brand() }}
-      {% if session.get('admin') %}
-      <div class="header-account">
-        <span class="local-caption">{{ icon('lock-key') }}{{ 'Chạy riêng trên máy' if session.get('local_access') else 'Không gian cá nhân' }}</span>
-        {% if not session.get('local_access') %}
-        <form method="post" action="{{ url_for('logout') }}" data-loading>
-          <input type="hidden" name="csrf" value="{{ csrf() }}">
-          <button class="icon-button logout-button" type="submit" aria-label="Đăng xuất" title="Đăng xuất">{{ icon('sign-out') }}</button>
-        </form>
-        {% endif %}
-      </div>
-      {% else %}
       <a class="quiet-link header-school" href="https://doantn.iuh.edu.vn/" target="_blank" rel="noopener noreferrer">Cổng thông tin IUH {{ icon('arrow-up-right') }}</a>
-      {% endif %}
     </div>
   </header>
   <div class="notices" aria-live="polite">

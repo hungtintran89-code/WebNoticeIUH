@@ -1,32 +1,44 @@
 # Tiến độ — IUH Watch
 
-## Điều chỉnh tiếp: một nút đúng trạng thái, lưu cờ theo MSSV
+## 31/12: chạy lại CI trên PR #3
 
-- **Đã hoàn tất và nạp trên localhost**: 62 test Python, 12 test trình duyệt, smoke OCR/HTTP đạt; đã kiểm tra đăng nhập IUH thật bằng profile mới. Cờ nhận cũ giữ nguyên. PR #1 được cập nhật theo từng commit, chưa merge.
+- Ảnh GitHub cho thấy PR #3 vẫn **Draft** và ghi “Draft pull requests cannot be merged”. Dòng “Merging can be performed automatically” chỉ xác nhận nhánh không còn xung đột với `main`, không phải đã tự merge.
+- Push checkpoint này lên `feat/public-subscriptions-rebased` để GitHub tạo lượt check `ci` mới. Không thay đổi mã ứng dụng hoặc worker.
 
-- Đang sửa: khách chưa xác nhận chỉ có hai ô và Xác nhận; xác nhận thành công ẩn nút này, hiện Nhận hoặc Hủy theo cờ DB.
-- Thêm bảng accounts: username, credentials mã hóa, notifications_enabled. Giữ cờ khi đăng nhập lại; chỉ thao tác nhận/hủy mới đổi cờ. Không tự biến ứng dụng thành dịch vụ nhiều người dùng đồng thời; worker hiện vẫn theo dõi cấu hình đang chọn.
-- Phiên trình duyệt mới không được tự coi là đã xác nhận chỉ vì máy chủ có tài khoản đã lưu.
-- Đã thêm bảng accounts và đồng bộ cờ nhận/hủy theo MSSV, kèm migration từ cấu hình cũ. Thêm xác nhận gắn với phiên trình duyệt; đang nối giao diện và kiểm thử.
-- Đã nối ẩn/hiện: phiên mới hai ô trống + Xác nhận; thành công ẩn Xác nhận, hiện Nhận/Hủy. Thông tin Telegram/danh sách chỉ hiện sau xác nhận. Đang kiểm thử hồi quy.
-- 62 test Python đã đạt, gồm lưu mật khẩu mã hóa/cờ độc lập theo MSSV, đăng nhập lại khôi phục lựa chọn và phiên mới không được dùng xác nhận có sẵn. Đang chạy 12 test trình duyệt.
-- Smoke OCR/HTTP đạt. Lần trình duyệt đầu 10/12 đạt; hai assertion cũ đòi hiện trạng thái tài khoản khi người dùng đang sửa MSSV đã được đổi cho đúng yêu cầu mới (lúc sửa chỉ hiện Xác nhận). Đang chạy lại.
-- Kết quả chạy lại: **12/12 test trình duyệt đạt**, 62 test Python đạt, smoke OCR/HTTP đạt. Đã sao lưu DB riêng trước migration và nạp server mới sau khi lượt quét cũ hoàn thành, không để lease mồ côi. Đang kiểm tra profile mới với tài khoản IUH thật.
-- Kiểm tra IUH thật đạt: profile mới ban đầu hai ô trống + Xác nhận; đăng nhập xong ẩn Xác nhận, chỉ hiện Hủy vì cờ nhận đã bật. Giữ nguyên lựa chọn. Bằng chứng riêng data/ui-verification/account-state-live.json và hai ảnh đã che dữ liệu. Đã sửa thêm ẩn lỗi/trạng thái nền của phiên chưa xác nhận và bỏ banner đang xác nhận khi hoàn tất; cập nhật assertion cũ theo việc ẩn trạng thái này.
+## 31/12: đồng bộ CI với branch rules
 
-## Mốc mới: xác nhận tài khoản trước khi nhận tin
+- Branch rules của anh yêu cầu check `ci`, trong khi workflow cũ tạo check `Check public subscriptions and OCR`. Đã đổi ID và tên job thành `ci`, giữ đúng một job với kiểm tra dependency, cú pháp, file riêng tư, OCR và trang đăng ký công khai. Đã ghi hướng dẫn chọn required check trong README.
+- Kiểm tra cấu hình repo cục bộ đạt: 1 job, tài nguyên đầy đủ, không theo dõi file riêng tư; `git diff --check` đạt. Check `ci` thật trên PR #3 đã [chạy thành công](https://github.com/hungtintran89-code/WebNoticeIUH/actions/runs/52884307352); GitHub báo `mergeable=true`, `mergeable_state=clean`.
 
-- Hoàn tất luồng mới, PR #1 đang chờ review. Đã dùng form Xác nhận trên server mới để đăng nhập IUH thật lại: verified=true, đang nhận tin vẫn giữ nguyên, 1 hoạt động, không lỗi. 60 test Python và 10 test trình duyệt đạt. Đã xem ảnh mobile, phần Telegram đã liên kết chỉ còn nút gửi thử.
-- Sau lần restart giữa lượt quét, đã xác minh chỉ còn server mới và giải phóng đúng lease của server cũ đã dừng; kiểm tra thật sau đó thành công. Không xóa database hoặc cấu hình tài khoản.
+## 31/12: chạy thử bản mới trên máy
 
-- Đang thực hiện trên nhánh feat/verify-account-first. Màn hình có nút Xác nhận tài khoản, thử đăng nhập thật trước khi cho nhận/hủy nhận.
-- Chỉ kết luận sai tài khoản/mật khẩu khi IUH báo rõ; lỗi captcha/mạng phải hiện đúng loại, có thử lại giới hạn.
-- Thu gọn phần Telegram, giữ Gửi tin thử; tăng độ đậm giao diện. Commit nhỏ liên tục, cuối mốc mở PR.
-- Checkpoint này mới ghi yêu cầu, chưa triển khai hoặc kiểm thử thay đổi mới.
-- Mốc backend: đã thêm dấu xác nhận gắn với đúng MSSV/mật khẩu, chặn bật nhận nếu chưa xác nhận, phân loại phản hồi sai thông tin và lỗi captcha riêng. Đang kiểm thử và nối giao diện; chưa coi bản mới hoàn tất.
-- Mốc giao diện: tách Xác nhận / Nhận / Hủy; ẩn phần Telegram đã liên kết và giữ nút gửi thử, màu xanh đậm hơn. Đang cập nhật test theo luồng mới.
-- Đã chạy 59 test Python đạt, có ca chặn nhận khi chưa xác nhận và xác nhận thành công không tự bật nhận. Đang chạy kiểm tra trình duyệt; thêm ca sai tài khoản rõ ràng rồi chạy lại nhóm liên quan.
-- Kết quả tiếp theo: 60/60 test Python và 10/10 test desktop/mobile đạt. Đã mở PR https://github.com/hungtintran89-code/WebNoticeIUH/pull/1 . Web local đã nạp giao diện mới; lượt nền IUH thật thành công. Bổ sung xóa cookie khi bấm Xác nhận để buộc kiểm tra lại thông tin đăng nhập, thay vì chỉ tái dùng phiên.
+- Đã chạy `app.py` bằng `.venv-ci` ở `http://127.0.0.1:5000/`. Trang chủ trả HTTP 200, có thẻ Telegram và Email, không có trường mật khẩu IUH; `/health` trả `ok=true`.
+- Worker nền báo `status=checked`, tức đã hoàn thành một lượt đọc IUH trong phiên chạy thử. Tiến trình web cần tiếp tục chạy để nhận thông báo; nếu máy tắt hoặc phiên tiến trình kết thúc, mở lại bằng lệnh trong README.
+
+## 31/12: giải quyết xung đột với main mới
+
+- GitHub báo PR #2 không tự merge vì `main` đã nhận PR #1 sau khi nhánh tính năng được tách. Đã fetch `origin/main`, tạo nhánh mới `feat/public-subscriptions-rebased`, merge toàn bộ tính năng công khai và giải quyết các xung đột trong app, giao diện, database, tài liệu và smoke check. Nhánh cũ vẫn được giữ làm bản lưu.
+- Đã commit mốc merge `fdcd7be`. Kiểm tra nhẹ: cú pháp Python đạt; kiểm tra file repo, tài nguyên và loại file riêng tư đạt; smoke check OCR/trang công khai/CSRF/health đạt. Lần smoke đầu trên Windows bị sandbox chặn ghi database tạm; đã chuyển database tạm vào `data/`, commit `44581fc` và chạy lại với quyền ghi, kết quả đạt.
+- Đã push nhánh mới và mở [draft PR #3](https://github.com/hungtintran89-code/WebNoticeIUH/pull/3) thay cho PR #2. GitHub trả `mergeable=true`; CI đang chạy tại thời điểm ghi. Không chạy bộ test cũ của giao diện tài khoản IUH từng người.
+
+## 31/12: đo 100 lượt đăng nhập IUH
+
+- Anh yêu cầu chạy 100 phiên đăng nhập thật, thống kê thành công/thất bại và sửa OCR nếu gặp lỗi. `benchmark_login.py` dùng cookie mới cho mỗi phiên, tối đa một lần gửi form/phiên, tối thiểu 5 giây giữa hai phiên; dừng ngay khi gặp lỗi để phân tích. Ảnh CAPTCHA và báo cáo nằm trong `data/benchmark-100-20261231/`, không đưa lên Git.
+- Đã nâng giới hạn từ 50 lên 100. Chạy xong **100/100 phiên**, **98 đăng nhập thành công, 2 thất bại** (98%). Có 99 lần gửi form và 412 ảnh CAPTCHA; lượt 68 không gửi form vì bộ lọc từ chối 20 ảnh. Không chạy test giao diện hoặc bộ test khác theo yêu cầu.
+- Lượt 1–6 đăng nhập thành công; lượt 7 IUH báo mã xác nhận sai. Ảnh đã gửi cho thấy mô hình OCR cũ đổi ký tự đầu từ `7` sang `2` khi phóng to. Đã sửa bộ lọc để chỉ gửi mã khi mô hình cũ đồng ý trên cả ảnh gốc và ảnh phóng to, sau đó tiếp tục đợt đo.
+- Lượt 8–67 đều thành công. Lượt 68 hết 20 ảnh mà không chọn ảnh nào; phân tích ảnh số 2/3 cho thấy cả hai mô hình đồng ý trên ảnh gốc/phóng to, 3/4 biến thể hình học đồng ý, riêng ảnh nhị phân đổi `0` thành `O` hoặc đổi chữ hoa. Điều chỉnh cho phép tối đa một biến thể bất đồng, vẫn đòi hai mô hình đồng ý trên ảnh gốc và phóng to.
+- Lượt 69–100 với bản OCR cuối: **32/32 đăng nhập thành công**. Báo cáo chi tiết ở `data/benchmark-100-20261231/report.md` và `summary.json` (không đưa lên Git). Đợt đo thay đổi thuật toán ở giữa nên 98% là tỷ lệ của cả quá trình thích nghi, không phải tỷ lệ cố định của bản cuối hoặc cam kết cho mọi CAPTCHA.
+
+## 31/12: một nguồn IUH, nhiều người nhận — trạng thái hiện tại
+
+- Nhánh `feat/minimal-email-telegram` bắt đầu từ `main`; worker tiếp tục dùng một tài khoản IUH riêng được mã hóa trong database. Giao diện công khai không nhận MSSV hay mật khẩu.
+- Trang chia hai thẻ Telegram và Email. Telegram nhận qua `/start`, hủy qua `/stop`. Email gửi mã qua Gmail, xác nhận xong tra DB rồi hiện nút Đăng ký nhận hoặc Hủy nhận; hủy cần mã lần nữa.
+- Đã thêm bảng `subscribers`, `email_challenges`, `deliveries`, hàng gửi theo từng người nhận, SMTP và cấu hình Render. Đã thay CI cũ bằng smoke cơ bản cho giao diện công khai và OCR.
+- Đã commit từng phần và push nhánh. Draft PR [#2](https://github.com/hungtintran89-code/WebNoticeIUH/pull/2) đã mở để GitHub chạy CI. Theo yêu cầu anh **không chạy test cục bộ**; chưa xác minh luồng Gmail hay Telegram thật ở phiên bản mới. Anh cần tự điền `SMTP_USER` và `SMTP_APP_PASSWORD` vào `.env` hoặc Render; không gửi App Password qua chat.
+
+### Ghi chú về phần bên dưới
+
+Các mốc dưới đây thuộc bản cũ có form MSSV công khai và liên kết một chat Telegram. Chúng được giữ làm lịch sử, không mô tả giao diện hiện tại.
 
 > Cập nhật: **22:37 30/12/2026, giờ Việt Nam**.
 > Trạng thái: **luồng chức năng đã hoàn tất và đang theo dõi thật**. Telegram đã liên kết/gửi kiểm thử thành công; lượt chạy tự động đã xác nhận.

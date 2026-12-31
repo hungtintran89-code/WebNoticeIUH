@@ -36,6 +36,7 @@ def check():
             "CRON_SECRET",
             "IUH_PASSWORD",
             "TELEGRAM_BOT_TOKEN",
+            "SMTP_APP_PASSWORD",
         )
         if private.get(key)
     ]
