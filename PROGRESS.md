@@ -1,5 +1,11 @@
 # Tiến độ — IUH Watch
 
+## 31/12: giải quyết xung đột với main mới
+
+- GitHub báo PR #2 không tự merge vì `main` đã nhận PR #1 sau khi nhánh tính năng được tách. Đã fetch `origin/main`, tạo nhánh mới `feat/public-subscriptions-rebased`, merge toàn bộ tính năng công khai và giải quyết các xung đột trong app, giao diện, database, tài liệu và smoke check. Nhánh cũ vẫn được giữ làm bản lưu.
+- Đã commit mốc merge `fdcd7be`. Kiểm tra nhẹ: cú pháp Python đạt; kiểm tra file repo, tài nguyên và loại file riêng tư đạt; smoke check OCR/trang công khai/CSRF/health đạt. Lần smoke đầu trên Windows bị sandbox chặn ghi database tạm; đã chuyển database tạm vào `data/`, commit `44581fc` và chạy lại với quyền ghi, kết quả đạt.
+- Cần push nhánh mới và mở PR thay cho PR #2. Không chạy bộ test cũ của giao diện tài khoản IUH từng người.
+
 ## 31/12: đo 100 lượt đăng nhập IUH
 
 - Anh yêu cầu chạy 100 phiên đăng nhập thật, thống kê thành công/thất bại và sửa OCR nếu gặp lỗi. `benchmark_login.py` dùng cookie mới cho mỗi phiên, tối đa một lần gửi form/phiên, tối thiểu 5 giây giữa hai phiên; dừng ngay khi gặp lỗi để phân tích. Ảnh CAPTCHA và báo cáo nằm trong `data/benchmark-100-20261231/`, không đưa lên Git.
