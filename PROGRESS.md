@@ -1,5 +1,11 @@
 # Tiến độ — IUH Watch
 
+## 31/12: kiểm tra production vì `events` chưa có dữ liệu
+
+- Đối chiếu code: `/start` Telegram được worker đọc qua `getUpdates` và ghi `subscribers`; bảng `events` chỉ được ghi sau khi quét IUH thành công. Vì vậy có người nhận trong DB không chứng minh hoạt động IUH đã được lưu.
+- Render `/health` trả HTTP 200. Gọi `/api/tick` bằng khóa hiện có: một lần `busy`, hai lần tiếp theo HTTP 503 với `status=ConnectTimeout`. Tài khoản worker trên Render có cấu hình (không trả `not_configured`), nhưng các lần quét trực tiếp này không hoàn thành. Trước đó cùng tài khoản đăng nhập IUH 10/10 lượt từ máy local.
+- Chưa xác định lỗi kết nối Render → IUH là tạm thời hay kéo dài, cũng chưa đọc được `last_success`/heartbeat của Supabase vì phiên computer-use không khởi động được. Đã yêu cầu anh chạy truy vấn read-only các trạng thái và cho biết Start Command của Render; không kết luận worker đang gửi thông báo thành công.
+
 ## 31/12: làm rõ và lưu bước xác minh Email vào Supabase
 
 - Ảnh Supabase có bốn người nhận `enabled=1`. Trường hợp Email mới của anh chỉ nhập mã 6 số, chưa bấm `Đăng ký nhận qua Email`; luồng cũ giữ email đã xác minh trong cookie phiên nhưng không tạo dòng `subscribers`, nên không thể nhận thông báo.
