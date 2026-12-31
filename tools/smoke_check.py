@@ -6,6 +6,7 @@ from pathlib import Path
 import secrets
 import sys
 import tempfile
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
@@ -44,7 +45,19 @@ def main():
             raise RuntimeError("CSRF protection failed")
         if client.get("/health").json != {"ok": True}:
             raise RuntimeError("Health endpoint failed")
-    print("OCR models, public page, CSRF and health: passed")
+        from email_api import send_email
+        with patch.dict(os.environ, {"BREVO_API_KEY": "ci-only-key", "BREVO_SENDER_EMAIL": "sender@example.com"}):
+            with patch("email_api.requests.post") as post:
+                post.return_value.status_code = 201
+                send_email("recipient@example.com", "Notice", "New IUH activity")
+                args, kwargs = post.call_args
+                if args[0] != "https://api.brevo.com/v3/smtp/email":
+                    raise RuntimeError("Brevo endpoint changed")
+                if kwargs["headers"]["api-key"] != "ci-only-key" or kwargs["json"]["to"] != [{"email": "recipient@example.com"}]:
+                    raise RuntimeError("Brevo request missing credentials or recipient")
+                if kwargs["json"]["textContent"] != "New IUH activity":
+                    raise RuntimeError("Brevo request missing message body")
+    print("OCR models, public page, CSRF, health and Brevo request: passed")
 
 
 if __name__ == "__main__":
