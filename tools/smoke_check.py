@@ -3,10 +3,14 @@
 import io
 import os
 from pathlib import Path
+import re
 import secrets
 import sys
 import tempfile
-from unittest.mock import patch
+import time
+from unittest.mock import Mock, patch
+
+import requests
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
@@ -27,9 +31,9 @@ def main():
             "CRON_SECRET": secrets.token_urlsafe(32),
             "TELEGRAM_BOT_TOKEN": "", "IUH_USERNAME": "", "IUH_PASSWORD": "",
         })
-        from app import app
+        from app import app, store
         from captcha_ocr import legacy_engine
-        from watcher import ocr_engine, recognize_captcha
+        from watcher import get_page, ocr_engine, recognize_captcha
 
         ocr_engine()
         legacy_engine()
@@ -37,6 +41,14 @@ def main():
         Image.new("RGB", (100, 40), "white").save(stream, "PNG")
         if recognize_captcha(stream.getvalue()) is not None:
             raise RuntimeError("Blank captcha accepted")
+        mock_session = Mock()
+        expected_page = Mock()
+        mock_session.get.side_effect = [requests.exceptions.ReadTimeout(), expected_page]
+        with patch.dict(os.environ, {"IUH_CONNECT_TIMEOUT": "12", "IUH_READ_TIMEOUT": "25", "IUH_GET_ATTEMPTS": "2"}), patch("watcher.time.sleep"):
+            if get_page(mock_session, "https://doantn.iuh.edu.vn/") is not expected_page:
+                raise RuntimeError("Transient IUH timeout did not retry")
+        if mock_session.get.call_count != 2 or mock_session.get.call_args.kwargs["timeout"] != (12, 25):
+            raise RuntimeError("IUH timeout settings were not applied")
         client = app.test_client()
         page = client.get("/")
         if page.status_code != 200 or b'name="email"' not in page.data or b'name="password"' in page.data:
@@ -45,6 +57,67 @@ def main():
             raise RuntimeError("CSRF protection failed")
         if client.get("/health").json != {"ok": True}:
             raise RuntimeError("Health endpoint failed")
+        with client.session_transaction() as browser_session:
+            csrf = browser_session["csrf"]
+        address = "recipient@example.com"
+        with patch("app.send_email") as mail:
+            if client.post("/email/request", data={"csrf": csrf, "email": address}).status_code != 302:
+                raise RuntimeError("Email verification request failed")
+            code = re.search(r"\b\d{6}\b", mail.call_args.args[2]).group()
+        if client.post("/email/confirm", data={"csrf": csrf, "code": code}).status_code != 302:
+            raise RuntimeError("Email verification failed")
+        with store.connect() as db:
+            row = db.execute(store.sql("SELECT enabled FROM subscribers WHERE channel='email' AND address=%s"), (address,)).fetchone()
+        if not row or row[0] != 1 or not store.subscriber_enabled("email", address):
+            raise RuntimeError("Verified Email was not subscribed immediately")
+        if "Đã đăng ký nhận tin".encode() not in client.get("/").data:
+            raise RuntimeError("Subscribed Email state was not shown")
+        store.set_subscriber("telegram", "111", True)
+        store.set_subscriber("telegram", "222", True)
+        store.set_subscriber("email", "disabled@example.com", False)
+        store.set_monitoring(True)
+        generation = store.get("config_generation")
+        first = {"key": "activity-1", "title": "Old activity"}
+        second = {"key": "activity-2", "title": "New activity"}
+        if not store.apply_snapshot([first], "worker", generation)["baseline_created"]:
+            raise RuntimeError("Initial IUH snapshot was not saved as baseline")
+        if store.pending_notifications():
+            raise RuntimeError("Initial IUH snapshot generated an old notice")
+        store.apply_snapshot([first, second], "worker", generation)
+        pending = store.pending_notifications()
+        if len(pending) != 1 or pending[0]["key"] != second["key"]:
+            raise RuntimeError("New IUH activity was not queued once")
+        store.queue_subscriber_deliveries(second["key"], second)
+        recipients = {(channel, recipient) for _, channel, recipient, _, _ in store.due_deliveries()}
+        if recipients != {("email", address), ("telegram", "111"), ("telegram", "222")}:
+            raise RuntimeError("New IUH activity was not queued for every enabled subscriber")
+        store.notification_sent(second["key"])
+        store.apply_snapshot([first, second], "worker", generation)
+        if store.pending_notifications():
+            raise RuntimeError("Repeated IUH snapshot generated a duplicate notice")
+        if client.post("/email/cancel", data={"csrf": csrf}).status_code != 302 or store.subscriber_enabled("email", address):
+            raise RuntimeError("Email cancellation did not stop the subscription immediately")
+        if any(channel == "email" and recipient == address for _, channel, recipient, _, _ in store.due_deliveries()):
+            raise RuntimeError("Cancelled Email still had a pending delivery")
+        with client.session_transaction() as browser_session:
+            if browser_session.get("email_verified"):
+                raise RuntimeError("Cancelled Email remained verified in the browser session")
+        cancelled_page = client.get("/").data
+        if b'name="email"' not in cancelled_page or b'action="/email/cancel"' in cancelled_page:
+            raise RuntimeError("Cancelled Email did not return to the signup form")
+        from telegram_bot import poll_commands
+        ignored = [{"update_id": number, "message": {"chat": {"type": "group", "id": 4}}} for number in range(1, 101)]
+        start = {"update_id": 101, "message": {"chat": {"type": "private", "id": 333}, "from": {"id": 333}, "date": int(time.time()) + 1, "text": "/start iuh_watch"}}
+        with patch("telegram_bot.bot_token", return_value="ci-only-token"), patch("telegram_bot.call", side_effect=[ignored, [start]]) as telegram, patch("telegram_bot.send_message"):
+            poll_commands(store)
+            poll_commands(store)
+        if telegram.call_args_list[1].args[2]["offset"] != 101 or not store.subscriber_enabled("telegram", "333"):
+            raise RuntimeError("Telegram /start was blocked by older ignored updates")
+        if client.get("/api/status").status_code != 403:
+            raise RuntimeError("Private worker status accepted an unauthenticated request")
+        status = client.get("/api/status", headers={"X-Cron-Secret": os.environ["CRON_SECRET"]})
+        if status.status_code != 200 or status.json["events"] != 2 or status.json["active_recipients"] != {"email": 0, "telegram": 3}:
+            raise RuntimeError("Private worker status did not report saved events and recipients")
         from email_api import send_email
         with patch.dict(os.environ, {"BREVO_API_KEY": "ci-only-key", "BREVO_SENDER_EMAIL": "sender@example.com"}):
             with patch("email_api.requests.post") as post:
@@ -57,7 +130,7 @@ def main():
                     raise RuntimeError("Brevo request missing credentials or recipient")
                 if kwargs["json"]["textContent"] != "New IUH activity":
                     raise RuntimeError("Brevo request missing message body")
-    print("OCR models, public page, CSRF, health and Brevo request: passed")
+    print("OCR models, public page, Email subscription, Telegram /start, subscriber fanout, private status and Brevo request: passed")
 
 
 if __name__ == "__main__":

@@ -1,5 +1,42 @@
 # Tiến độ — IUH Watch
 
+## 31/12: chạy thử luồng Email mới trên localhost
+
+- Local `.env` hiện không có cấu hình Brevo/Gmail. Tạo `tools/local_email_trial.py` để chạy app thật trên `127.0.0.1:5051` với SQLite tạm, worker tắt và mail giả; mã 6 số xem tại `/__local_test_code`. Bản thử không dùng IUH, Supabase, Telegram hoặc gửi thư thật.
+- Server local đã chạy; `GET /` trả HTTP 200. Kiểm tra HTTP trọn luồng đạt: xin mã, nhập mã thấy `Đã đăng ký nhận tin`, bấm hủy rồi trở về form đăng ký. Cổng 5051 đang dùng cho anh thử thủ công.
+
+## 31/12: xác minh Email là đăng ký nhận tin ngay
+
+- Theo yêu cầu mới, nhập đúng mã 6 số lập tức upsert `subscribers` Email với `enabled=1`; không còn nút đăng ký riêng. Trang hiển thị `Đã đăng ký nhận tin` và nút `Hủy đăng ký nhận tin`.
+- Nút hủy dùng phiên Email đã xác minh, chuyển `enabled=0`, hủy các lượt gửi đang chờ và xóa trạng thái xác minh khỏi cookie; người dùng trở về form đăng ký. Không xin mã hủy lần hai. Mã xác minh trong email ghi rõ thao tác này bật nhận thông báo.
+- Smoke check offline đã đạt: mã đúng tự bật nhận, giao diện hiện trạng thái, hủy tắt nhận và loại Email khỏi hàng gửi. Chưa gửi mail thật hoặc triển khai production trong bước này.
+
+## 31/12: nâng cấp quan sát và độ bền worker
+
+- Sửa Telegram polling: trước đây update cũ/nhóm bị bỏ qua trước khi lưu offset, có thể khiến bot kẹt ở 100 update cũ và không tới `/start` mới. Nay luôn tiến offset sau update đã xử lý hoặc bỏ qua; vẫn giữ lại update nếu gửi xác nhận thất bại để thử tiếp.
+- GET IUH nay thử lại khi `ConnectTimeout` hoặc `ReadTimeout`; timeout và số lần thử có thể chỉnh bằng `IUH_CONNECT_TIMEOUT`, `IUH_READ_TIMEOUT`, `IUH_GET_ATTEMPTS` với giới hạn rõ ràng. Mặc định 12 giây kết nối, 25 giây đọc, 2 lần thử. Đây chưa phải bằng chứng Render đã nối được IUH.
+- Thêm `GET /api/status` bảo vệ bằng `X-Cron-Secret`, trả heartbeat, lần quét/lỗi/giai đoạn lỗi, số `events`/`seen`, số người nhận đang bật và trạng thái hàng gửi; không xuất tài khoản, địa chỉ hay token.
+- Smoke check offline đạt cho retry timeout, Telegram `/start` sau 100 update bị bỏ qua, lưu Email, fanout 1 Email + 2 Telegram, endpoint trạng thái và request Brevo giả. Cần triển khai nhánh mới rồi kiểm tra `last_success`, `events`, `seen` trên Render/Supabase.
+
+## 31/12: xác nhận worker production chưa lưu được sự kiện
+
+- Supabase SQL do anh chạy cho thấy heartbeat và `last_check` có thời gian mới, nhưng `last_success = NULL`, `last_error = ConnectTimeout`, `events = 0`, `seen = 0`. Worker có chạy, nhưng chưa có ảnh chụp IUH nào lưu thành công trong Supabase. Render `/api/tick` cũng hai lần trả HTTP 503 `ConnectTimeout`; máy local đã đọc được 1 hoạt động ở 10/10 lượt trước đó.
+- Tăng connect timeout IUH từ 5 lên 10 giây, thử lại tối đa một lần cho GET khi `ConnectTimeout`; không đặt cooldown đăng nhập 10 phút cho lỗi mạng. Ghi `last_error_phase` để phân biệt kẹt khi tải trang hoạt động, đăng nhập hay lưu sự kiện. Chưa thể khẳng định thay đổi này khắc phục được nếu tuyến mạng hoặc IP Render bị IUH chặn.
+- Smoke check offline đã đạt: hoạt động đầu tiên tạo baseline, hoạt động mới vào hàng đợi cho 1 Email và 2 Telegram `enabled=1`; người tắt nhận không được xếp hàng, quét lại không tạo thông báo trùng. Đây chưa phải bằng chứng gửi thật từ Render vì production chưa quét IUH thành công.
+
+## 31/12: kiểm tra production vì `events` chưa có dữ liệu
+
+- Đối chiếu code: `/start` Telegram được worker đọc qua `getUpdates` và ghi `subscribers`; bảng `events` chỉ được ghi sau khi quét IUH thành công. Vì vậy có người nhận trong DB không chứng minh hoạt động IUH đã được lưu.
+- Render `/health` trả HTTP 200. Gọi `/api/tick` bằng khóa hiện có: một lần `busy`, hai lần tiếp theo HTTP 503 với `status=ConnectTimeout`. Tài khoản worker trên Render có cấu hình (không trả `not_configured`), nhưng các lần quét trực tiếp này không hoàn thành. Trước đó cùng tài khoản đăng nhập IUH 10/10 lượt từ máy local.
+- Chưa xác định lỗi kết nối Render → IUH là tạm thời hay kéo dài, cũng chưa đọc được `last_success`/heartbeat của Supabase vì phiên computer-use không khởi động được. Đã yêu cầu anh chạy truy vấn read-only các trạng thái và cho biết Start Command của Render; không kết luận worker đang gửi thông báo thành công.
+
+## 31/12: làm rõ và lưu bước xác minh Email vào Supabase
+
+- Ảnh Supabase có bốn người nhận `enabled=1`. Trường hợp Email mới của anh chỉ nhập mã 6 số, chưa bấm `Đăng ký nhận qua Email`; luồng cũ giữ email đã xác minh trong cookie phiên nhưng không tạo dòng `subscribers`, nên không thể nhận thông báo.
+- Sau khi mã đúng, `subscribers` nay lưu email với `enabled=0` nếu chưa có; nút đăng ký chuyển sang `enabled=1`. Email đã bật sẵn vẫn giữ nguyên. Giao diện và thông báo xác minh nói rõ còn phải bấm nút đăng ký.
+- Smoke check offline đã đạt: xin mã giả, nhập mã, kiểm tra dòng `enabled=0`, bấm đăng ký và kiểm tra `enabled=1`. Không gửi Email thật, không kết nối Supabase production. Render `/health` trả HTTP 200, nhưng endpoint này không chứng minh DB hoặc worker hoạt động.
+- Đối với lần xác minh trước khi sửa, nếu trình duyệt vẫn còn trạng thái đã xác minh thì anh chỉ cần bấm `Đăng ký nhận qua Email`; nếu không còn, xin mã mới rồi hoàn tất cả hai bước.
+
 ## 31/12: kiểm tra 10 lượt đăng nhập web IUH thật
 
 - Thêm `tools/live_iuh_check.py`: mỗi lượt mở phiên web riêng, dùng OCR và hàm đăng nhập của worker, đọc mục Đăng ký tham gia, không thay đổi mốc bài đã xem hay gửi thông báo.

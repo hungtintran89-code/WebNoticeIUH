@@ -124,6 +124,7 @@ class Store:
                 "cookies": "",
                 "last_login_failure": "0",
                 "last_error": "",
+                "last_error_phase": "",
                 "telegram_pairing": "",
                 "telegram_tested_at": "",
             }.items():
@@ -150,6 +151,7 @@ class Store:
             self._put(db, "baseline", "0")
             self._put(db, "config_generation", int(self._get(db, "config_generation", "0")) + 1)
             self._put(db, "last_error", "")
+            self._put(db, "last_error_phase", "")
             db.execute("UPDATE notification_outbox SET status='ignored' WHERE status='pending'")
             return True
 
@@ -246,6 +248,7 @@ class Store:
             self._put(db, "last_success", now)
             self._put(db, "snapshot_version", int(self._get(db, "snapshot_version", "0")) + 1)
             self._put(db, "last_error", "")
+            self._put(db, "last_error_phase", "")
             if cookies is not None:
                 self._put(db, "cookies", cookies)
             return {"baseline_created": enabled and not baseline, "queued": queued}
@@ -315,10 +318,8 @@ class Store:
             if not hmac.compare_digest(row[0], digest):
                 return None
             db.execute(self.sql("DELETE FROM email_challenges WHERE address=%s"), (address,))
-            existing = db.execute(self.sql("SELECT enabled FROM subscribers WHERE channel='email' AND address=%s"), (address,)).fetchone()
-            enabled = bool(existing and existing[0]) if row[3] == "verify" else row[3] == "subscribe"
-            if row[3] != "verify":
-                db.execute(self.sql("INSERT INTO subscribers(channel,address,enabled,verified_at) VALUES ('email',%s,%s,%s) ON CONFLICT(channel,address) DO UPDATE SET enabled=excluded.enabled,verified_at=excluded.verified_at"), (address, int(enabled), utc_now()))
+            enabled = row[3] in {"verify", "subscribe"}
+            db.execute(self.sql("INSERT INTO subscribers(channel,address,enabled,verified_at) VALUES ('email',%s,%s,%s) ON CONFLICT(channel,address) DO UPDATE SET enabled=excluded.enabled,verified_at=excluded.verified_at"), (address, int(enabled), utc_now()))
             if row[3] == "cancel":
                 db.execute(self.sql("UPDATE deliveries SET status='cancelled' WHERE channel='email' AND address=%s AND status='pending'"), (address,))
             return enabled

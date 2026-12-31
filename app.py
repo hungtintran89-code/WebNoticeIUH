@@ -3,6 +3,7 @@
 import hmac
 import os
 import re
+import time
 from functools import wraps
 
 from dotenv import load_dotenv
@@ -77,13 +78,13 @@ def email_request():
     action = "verify"
     try:
         code = store.create_email_challenge(address, action)
-        send_email(address, "Mã xác nhận IUH Watch", f"Mã xác nhận của bạn: {code}\nMã có hiệu lực 10 phút. Nếu không yêu cầu, bạn có thể bỏ qua email này.")
+        send_email(address, "Mã đăng ký IUH Watch", f"Nhập mã này để đăng ký nhận thông báo IUH Watch: {code}\nMã có hiệu lực 10 phút. Nếu không yêu cầu, bạn có thể bỏ qua email này.")
     except ValueError:
         flash("Vui lòng chờ 90 giây trước khi xin mã mới.", "error")
         return redirect(url_for("index"))
     except Exception:
         store.discard_email_challenge(address)
-        flash("Chưa gửi được mã. Người quản trị cần cấu hình Gmail gửi thư.", "error")
+        flash("Chưa gửi được mã. Người quản trị cần kiểm tra cấu hình gửi Email.", "error")
         return redirect(url_for("index"))
     session["email_pending"] = address
     flash("Đã gửi mã 6 số. Hãy kiểm tra hộp thư của bạn.", "success")
@@ -101,19 +102,12 @@ def email_confirm():
     if result is None:
         flash("Mã sai, hết hạn hoặc đã dùng quá số lần cho phép.", "error")
     else:
-        session["email_verified"] = address
+        if result:
+            session["email_verified"] = address
+        else:
+            session.pop("email_verified", None)
         session.pop("email_pending", None)
-        flash("Đã xác nhận email. Trạng thái nhận tin hiển thị bên dưới.", "success")
-    return redirect(url_for("index"))
-
-
-@app.post("/email/subscribe")
-def email_subscribe():
-    address = session.get("email_verified", "")
-    if not address:
-        abort(403)
-    store.set_subscriber("email", address, True)
-    flash("Đã bật nhận thông báo qua Email.", "success")
+        flash("Đã đăng ký nhận tin qua Email." if result else "Đã hủy nhận tin qua Email.", "success")
     return redirect(url_for("index"))
 
 
@@ -122,28 +116,51 @@ def email_cancel():
     address = session.get("email_verified", "")
     if not address or not store.subscriber_enabled("email", address):
         abort(403)
-    try:
-        code = store.create_email_challenge(address, "cancel")
-        send_email(address, "Mã hủy nhận IUH Watch", f"Mã xác nhận hủy nhận: {code}\nMã có hiệu lực 10 phút.")
-    except ValueError:
-        flash("Vui lòng chờ 90 giây trước khi xin mã mới.", "error")
-        return redirect(url_for("index"))
-    except Exception:
-        store.discard_email_challenge(address)
-        flash("Chưa gửi được mã hủy. Hãy thử lại sau.", "error")
-        return redirect(url_for("index"))
-    session["email_pending"] = address
-    flash("Đã gửi mã hủy về email. Nhập mã để xác nhận.", "success")
+    store.set_subscriber("email", address, False)
+    session.pop("email_verified", None)
+    session.pop("email_pending", None)
+    flash("Đã hủy nhận tin qua Email.", "success")
     return redirect(url_for("index"))
+
+
+def require_cron_secret():
+    supplied = request.headers.get("X-Cron-Secret", "")
+    if not hmac.compare_digest(supplied.encode(), os.environ["CRON_SECRET"].encode()):
+        abort(403)
 
 
 @app.post("/api/tick")
 def scheduled_tick():
-    supplied = request.headers.get("X-Cron-Secret", "")
-    if not hmac.compare_digest(supplied.encode(), os.environ["CRON_SECRET"].encode()):
-        abort(403)
+    require_cron_secret()
     result = tick()
     return jsonify(result), (200 if result["ok"] else 503)
+
+
+@app.get("/api/status")
+def watcher_status():
+    require_cron_secret()
+    state = store.get_many(("worker_heartbeat", "last_check", "last_success", "last_error", "last_error_phase", "notifications_enabled"))
+    try:
+        heartbeat_age = max(0, round(time.time() - float(state["worker_heartbeat"])))
+    except (KeyError, TypeError, ValueError):
+        heartbeat_age = None
+    with store.connect() as db:
+        events = db.execute("SELECT COUNT(*) FROM events").fetchone()[0]
+        seen = db.execute("SELECT COUNT(*) FROM seen").fetchone()[0]
+        recipients = dict(db.execute("SELECT channel,COUNT(*) FROM subscribers WHERE enabled=1 GROUP BY channel").fetchall())
+        deliveries = dict(db.execute("SELECT status,COUNT(*) FROM deliveries GROUP BY status").fetchall())
+    return jsonify({
+        "worker_heartbeat_age_seconds": heartbeat_age,
+        "last_check": state.get("last_check"),
+        "last_success": state.get("last_success"),
+        "last_error": state.get("last_error"),
+        "last_error_phase": state.get("last_error_phase"),
+        "monitoring_enabled": state.get("notifications_enabled") == "1",
+        "events": events,
+        "seen": seen,
+        "active_recipients": {"email": recipients.get("email", 0), "telegram": recipients.get("telegram", 0)},
+        "deliveries": deliveries,
+    })
 
 
 @app.get("/health")

@@ -5,7 +5,7 @@ Một tài khoản IUH riêng cho worker đọc mục **Đăng ký tham gia**. K
 ## Trang nhận tin
 
 - **Telegram:** mở bot từ nút trên web, bấm Start hoặc gửi `/start` để nhận. Gửi `/stop` trong bot để hủy. Mỗi cuộc trò chuyện cá nhân có trạng thái riêng.
-- **Email:** nhập địa chỉ, nhận mã 6 số từ Gmail, nhập mã trên web. Web tra trạng thái địa chỉ trong database và hiện **Đăng ký nhận** hoặc **Hủy nhận**. Hủy nhận cần thêm một mã gửi tới cùng địa chỉ. Mã hết hạn sau 10 phút, tối đa 5 lần nhập sai và mỗi địa chỉ chỉ xin mã mới sau 90 giây.
+- **Email:** nhập địa chỉ, nhận mã 6 số qua kênh gửi mail đã cấu hình, rồi nhập mã trên web. Mã đúng sẽ lập tức bật nhận tin (`subscribers.enabled=1`) và hiện **Đã đăng ký nhận tin** cùng nút **Hủy đăng ký nhận tin**. Bấm hủy trong phiên vừa xác minh sẽ tắt nhận ngay (`enabled=0`) và hủy các lượt gửi đang chờ cho địa chỉ đó. Mã hết hạn sau 10 phút, tối đa 5 lần nhập sai và mỗi địa chỉ chỉ xin mã mới sau 90 giây.
 - Bài đang có khi worker tạo mốc đầu tiên không được gửi dồn; chỉ hoạt động mới sau mốc mới phát tin.
 
 ## Chạy trên máy
@@ -20,7 +20,7 @@ py -m venv .venv
 
 Điền `IUH_USERNAME`, `IUH_PASSWORD`, `TELEGRAM_BOT_TOKEN` và một cách gửi mail vào `.env`. **Brevo:** đặt `BREVO_API_KEY` và `BREVO_SENDER_EMAIL` đã xác minh trong Brevo. **Gmail trên máy:** nếu không có `BREVO_API_KEY`, đặt `SMTP_USER` và `SMTP_APP_PASSWORD`. Khi có cả hai cấu hình, Brevo được ưu tiên. Không đưa các giá trị này vào Git. Nếu `.env` và database đã có từ bản cũ, giữ nguyên chúng; worker tiếp tục dùng tài khoản IUH mã hóa trong database.
 
-Để tạo App Password, bật xác minh 2 bước cho tài khoản Google, mở trang [App passwords](https://myaccount.google.com/apppasswords), tạo một mật khẩu cho IUH Watch rồi điền vào hai biến `SMTP_*`. Không gửi App Password qua chat. Sau khi sửa `.env`, khởi động lại `app.py`. Nhập email của anh trên web, lấy mã 6 số, xác nhận và bấm **Đăng ký nhận** để thử.
+Để tạo App Password, bật xác minh 2 bước cho tài khoản Google, mở trang [App passwords](https://myaccount.google.com/apppasswords), tạo một mật khẩu cho IUH Watch rồi điền vào hai biến `SMTP_*`. Không gửi App Password qua chat. Sau khi sửa `.env`, khởi động lại `app.py`. Nhập email của anh trên web, lấy mã 6 số rồi xác nhận; địa chỉ được bật nhận tin ngay.
 
 ```powershell
 .\.venv\Scripts\python.exe app.py
@@ -28,11 +28,17 @@ py -m venv .venv
 
 Mở <http://127.0.0.1:5000/>. Web khởi động một worker nền. Worker cần tiến trình máy chủ luôn chạy để quét IUH và nhận lệnh bot. Mặc định kiểm tra IUH mỗi 60 giây (`POLL_SECONDS`, giới hạn 30–3600).
 
+Muốn thử riêng giao diện Email khi chưa cấu hình nhà cung cấp gửi thư, chạy `.\.venv-ci\Scripts\python.exe tools\local_email_trial.py --port 5051`. Mở <http://127.0.0.1:5051/> để đăng ký và <http://127.0.0.1:5051/__local_test_code> để xem mã 6 số. Bản thử chỉ nghe trên máy này, dùng SQLite tạm, không đăng nhập IUH và không gửi Email/Telegram thật; dừng tiến trình sẽ xóa database tạm.
+
 ## Triển khai Render
 
 `render.yaml` tạo web service. Đặt `APP_SECRET_KEY`, `DATA_ENCRYPTION_KEY`, `CRON_SECRET`, `DATABASE_URL`, `IUH_USERNAME`, `IUH_PASSWORD`, `TELEGRAM_BOT_TOKEN`, `BREVO_API_KEY` và `BREVO_SENDER_EMAIL` trong môi trường Render; giữ `COOKIE_SECURE=1`, `REQUIRE_DATABASE_URL=1` và `AUTO_WATCHER=1`. Tạo **API key** trong Brevo, đăng ký/xác minh địa chỉ gửi ở **Senders**, rồi dùng chính địa chỉ đó cho `BREVO_SENDER_EMAIL`. API key của Brevo khác SMTP key. Với database cũ, phải dùng đúng `DATA_ENCRYPTION_KEY` để đọc tài khoản IUH đã lưu. Nếu tạo database mới, cặp `IUH_USERNAME`/`IUH_PASSWORD` được mã hóa và lưu lúc khởi động đầu tiên.
 
 `DATABASE_URL` phải trỏ tới PostgreSQL bền vững. Render Free ngủ sau 15 phút không có request đến. Anh có thể dùng cron bên ngoài gọi `GET https://<ten-service>.onrender.com/health` mỗi 10 phút để giữ web thức; `/health` không tự quét IUH. Nếu cron ngừng hoặc Render bảo trì, worker cũng ngừng trong thời gian đó. Vercel phù hợp đặt giao diện tĩnh riêng, nhưng tiến trình worker và polling Telegram cần nơi chạy liên tục; cấu hình hiện tại chỉ triển khai app trên Render.
+
+Worker quét IUH mặc định sau mỗi 60 giây kể từ khi lượt trước kết thúc. GET tới IUH chờ kết nối tối đa 12 giây, chờ dữ liệu tối đa 25 giây và thử tối đa 2 lần khi bị timeout. Có thể chỉnh `IUH_CONNECT_TIMEOUT` (5–30), `IUH_READ_TIMEOUT` (10–60), `IUH_GET_ATTEMPTS` (1–3) trong môi trường Render; đây là giới hạn cho từng request, không phải toàn bộ lượt quét. Nếu Render vẫn luôn `ConnectTimeout`, cần kiểm tra đường mạng từ Render tới IUH; tăng timeout không bảo đảm giải quyết được tuyến bị chặn.
+
+`GET /api/status` với header `X-Cron-Secret` giống Render trả về heartbeat worker, lần quét cuối, lỗi và giai đoạn lỗi, số hoạt động đã lưu cùng số người nhận Email/Telegram đang bật. Endpoint không trả địa chỉ người nhận hoặc tài khoản IUH. `/health` chỉ xác nhận web trả lời. Sau lần quét IUH thành công đầu tiên, `events` và `seen` sẽ có mốc hoạt động; các bảng hàng gửi chỉ có dữ liệu khi xuất hiện hoạt động mới sau mốc.
 
 **Render Free gửi mail bằng Brevo HTTPS API:** mã gọi `POST https://api.brevo.com/v3/smtp/email` cho cả mã xác nhận và thông báo hoạt động. Gmail SMTP vẫn dành cho local hoặc Render trả phí, vì Render Free chặn các cổng SMTP 25/465/587. Với gói Brevo Free, giới hạn hiện tại là 300 email/ngày, tính cả mã xác nhận và từng người nhận thông báo. Nếu chưa có `BREVO_API_KEY`, app rơi về Gmail SMTP; trên Render Free đường này sẽ không gửi được.
 

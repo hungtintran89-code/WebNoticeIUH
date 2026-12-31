@@ -27,6 +27,12 @@ services:
         sync: false
       - key: AUTO_WATCHER
         value: "1"
+      - key: IUH_CONNECT_TIMEOUT
+        value: "12"
+      - key: IUH_READ_TIMEOUT
+        value: "25"
+      - key: IUH_GET_ATTEMPTS
+        value: "2"
       - key: COOKIE_SECURE
         value: "1"
       - key: REQUIRE_DATABASE_URL
