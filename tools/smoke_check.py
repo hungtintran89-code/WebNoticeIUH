@@ -15,7 +15,9 @@ def main():
     from cryptography.fernet import Fernet
     from PIL import Image
 
-    with tempfile.TemporaryDirectory() as directory:
+    temporary_root = ROOT / "data"
+    temporary_root.mkdir(exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=temporary_root) as directory:
         os.environ.update({
             "SQLITE_PATH": str(Path(directory) / "smoke.sqlite3"),
             "DATABASE_URL": "", "REQUIRE_DATABASE_URL": "0",
