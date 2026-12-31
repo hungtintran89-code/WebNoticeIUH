@@ -3,8 +3,12 @@
   "outputDirectory": "public",
   "rewrites": [
     {
-      "source": "/:path*",
-      "destination": "https://webnoticeiuh.onrender.com/:path*"
+      "source": "/",
+      "destination": "https://webnoticeiuh.onrender.com/"
+    },
+    {
+      "source": "/(.*)",
+      "destination": "https://webnoticeiuh.onrender.com/$1"
     }
   ]
 }
