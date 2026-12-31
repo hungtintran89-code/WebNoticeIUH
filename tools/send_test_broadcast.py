@@ -50,6 +50,9 @@ def main():
                     raise SystemExit(1)
                 return
             time.sleep(5)
+    except requests.HTTPError as exc:
+        print(json.dumps({"http_status": exc.response.status_code, "error": "HTTPError"}), file=sys.stderr, flush=True)
+        raise SystemExit(1) from None
     except requests.RequestException as exc:
         print(json.dumps({"error": type(exc).__name__}), file=sys.stderr, flush=True)
         raise SystemExit(1) from None

@@ -4,7 +4,7 @@
 
 - Thêm `tools/simulate_activity.py`: trang IUH giả hoàn toàn trên máy, SQLite tạm, 2 Email + 2 Telegram giả, bộ gửi giả. Chạy đạt: mốc đầu 1 hoạt động/0 tin, thêm hoạt động thành 2 `events`/2 `seen` và 4 tin, quét lại 0 tin; không truy cập trường hay gửi ra ngoài.
 - Theo lựa chọn của anh, thêm `POST /api/test-broadcast` có `X-Cron-Secret` và JSON xác nhận cố định; xếp một tin `[THỬ NGHIỆM]` cho mọi người đang bật trong Supabase, giới hạn một đợt/giờ. Tin thử chỉ vào `deliveries`, không vào `events`/`seen` hay web IUH. `tools/send_test_broadcast.py` xem trước số người nhận; cần `--send` để gửi thật.
-- Tách gửi hàng đợi thành `deliver_due` và cho worker thử lại mỗi 15 giây độc lập với kết quả quét IUH. `/api/status` có kết quả đợt thử gần nhất. Smoke check offline đạt với 4 người giả, chặn đợt lặp và gửi hàng đợi khi không gọi IUH. Tin thật chưa được gửi vì endpoint mới chưa triển khai trên Render.
+- Tách gửi hàng đợi thành `deliver_due` và cho worker thử lại mỗi 15 giây độc lập với kết quả quét IUH. `/api/status` có kết quả đợt thử gần nhất. Smoke check offline đạt với 4 người giả, chặn đợt lặp và gửi hàng đợi khi không gọi IUH. Anh đã cho phép gửi tin thử thật tới mọi người đang bật. Kiểm tra Render sau khi push: `/api/status` trả HTTP 404, nên bản chạy chưa có endpoint của nhánh này và chưa có tin thật nào được gửi. Cần merge/deploy nhánh rồi mới chạy lệnh `--send`.
 
 ## 31/12: chạy thử luồng Email mới trên localhost
 
