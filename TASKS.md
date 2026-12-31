@@ -13,6 +13,7 @@
 
 ## Bước cần thực hiện sau khi nhận nhánh
 
+- [x] Đã đo 100 lần đăng nhập IUH thật: 98 thành công, 2 lỗi được phân tích và sửa OCR; bản cuối 32/32. Xem báo cáo cục bộ trong `data/benchmark-100-20261231/` và PROGRESS.md.
 - [ ] Anh điền `SMTP_USER` và `SMTP_APP_PASSWORD` riêng trên máy/Render. Dùng Gmail App Password, không gửi vào chat và không commit `.env`.
 - [ ] Anh kiểm tra mã email, nút đăng ký/hủy, bot Start/Stop và một tin IUH mới thực tế.
 - [ ] Theo dõi CI trên GitHub sau khi push/PR; sửa lỗi phát hiện được.
