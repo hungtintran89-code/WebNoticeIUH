@@ -68,10 +68,10 @@ def main():
             raise RuntimeError("Email verification failed")
         with store.connect() as db:
             row = db.execute(store.sql("SELECT enabled FROM subscribers WHERE channel='email' AND address=%s"), (address,)).fetchone()
-        if not row or row[0] != 0:
-            raise RuntimeError("Verified Email was not saved as unsubscribed")
-        if client.post("/email/subscribe", data={"csrf": csrf}).status_code != 302 or not store.subscriber_enabled("email", address):
-            raise RuntimeError("Verified Email was not subscribed")
+        if not row or row[0] != 1 or not store.subscriber_enabled("email", address):
+            raise RuntimeError("Verified Email was not subscribed immediately")
+        if "Đã đăng ký nhận tin".encode() not in client.get("/").data:
+            raise RuntimeError("Subscribed Email state was not shown")
         store.set_subscriber("telegram", "111", True)
         store.set_subscriber("telegram", "222", True)
         store.set_subscriber("email", "disabled@example.com", False)
@@ -95,6 +95,16 @@ def main():
         store.apply_snapshot([first, second], "worker", generation)
         if store.pending_notifications():
             raise RuntimeError("Repeated IUH snapshot generated a duplicate notice")
+        if client.post("/email/cancel", data={"csrf": csrf}).status_code != 302 or store.subscriber_enabled("email", address):
+            raise RuntimeError("Email cancellation did not stop the subscription immediately")
+        if any(channel == "email" and recipient == address for _, channel, recipient, _, _ in store.due_deliveries()):
+            raise RuntimeError("Cancelled Email still had a pending delivery")
+        with client.session_transaction() as browser_session:
+            if browser_session.get("email_verified"):
+                raise RuntimeError("Cancelled Email remained verified in the browser session")
+        cancelled_page = client.get("/").data
+        if b'name="email"' not in cancelled_page or b'action="/email/cancel"' in cancelled_page:
+            raise RuntimeError("Cancelled Email did not return to the signup form")
         from telegram_bot import poll_commands
         ignored = [{"update_id": number, "message": {"chat": {"type": "group", "id": 4}}} for number in range(1, 101)]
         start = {"update_id": 101, "message": {"chat": {"type": "private", "id": 333}, "from": {"id": 333}, "date": int(time.time()) + 1, "text": "/start iuh_watch"}}
@@ -106,7 +116,7 @@ def main():
         if client.get("/api/status").status_code != 403:
             raise RuntimeError("Private worker status accepted an unauthenticated request")
         status = client.get("/api/status", headers={"X-Cron-Secret": os.environ["CRON_SECRET"]})
-        if status.status_code != 200 or status.json["events"] != 2 or status.json["active_recipients"] != {"email": 1, "telegram": 3}:
+        if status.status_code != 200 or status.json["events"] != 2 or status.json["active_recipients"] != {"email": 0, "telegram": 3}:
             raise RuntimeError("Private worker status did not report saved events and recipients")
         from email_api import send_email
         with patch.dict(os.environ, {"BREVO_API_KEY": "ci-only-key", "BREVO_SENDER_EMAIL": "sender@example.com"}):
