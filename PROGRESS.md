@@ -2,6 +2,7 @@
 
 ## 31/12: gửi tin thử thật sau khi PR #9 được triển khai
 
+- Kiểm tra lại sau câu hỏi vì sao `events` trống: `/api/status` trên Render báo `events=0`, `seen=0`, `last_success=null`, `last_error=ConnectTimeout`, `last_error_phase=fetch_events`; worker heartbeat vẫn chạy. `simulate_activity.py` dùng SQLite tạm, còn đợt `[THỬ NGHIỆM]` chỉ tạo `deliveries`, nên không làm đầy bảng `events` trong Supabase. Từ môi trường terminal hiện tại, DNS IUH phân giải được nhưng TCP 443 không kết nối được; môi trường duyệt web khác vẫn mở được trang chủ IUH. Đây là sự cố kết nối từ các môi trường chạy, chưa phải lỗi OCR hay thiếu hoạt động.
 - Render đã có `/api/status` và 6 người đang bật nhận tin: 4 Email, 2 Telegram. Một số lượt gọi báo `busy` khi worker giữ khóa; công cụ CLI nay chờ lâu hơn và báo rõ HTTP nếu phản hồi không phải JSON.
 - Gửi đúng một đợt `[THỬ NGHIỆM]` qua `/api/test-broadcast`: `queued=6`, `sent=6`, `failed=0`. Đọc lại `/api/status` xác nhận `last_test_broadcast.deliveries={"sent":6}`. Đây là trạng thái nhà cung cấp chấp nhận gửi, chưa xác nhận từng người đã đọc.
 - `last_success` của luồng quét IUH vẫn `null`, lỗi gần nhất `ConnectTimeout` ở `fetch_events`; đợt thử chứng minh luồng phân phối từ hàng đợi tới người nhận, chưa chứng minh worker lấy được hoạt động mới từ IUH trên Render.
