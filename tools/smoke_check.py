@@ -7,6 +7,7 @@ import re
 import secrets
 import sys
 import tempfile
+import time
 from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -84,6 +85,14 @@ def main():
         store.apply_snapshot([first, second], "worker", generation)
         if store.pending_notifications():
             raise RuntimeError("Repeated IUH snapshot generated a duplicate notice")
+        from telegram_bot import poll_commands
+        ignored = [{"update_id": number, "message": {"chat": {"type": "group", "id": 4}}} for number in range(1, 101)]
+        start = {"update_id": 101, "message": {"chat": {"type": "private", "id": 333}, "from": {"id": 333}, "date": int(time.time()) + 1, "text": "/start iuh_watch"}}
+        with patch("telegram_bot.bot_token", return_value="ci-only-token"), patch("telegram_bot.call", side_effect=[ignored, [start]]) as telegram, patch("telegram_bot.send_message"):
+            poll_commands(store)
+            poll_commands(store)
+        if telegram.call_args_list[1].args[2]["offset"] != 101 or not store.subscriber_enabled("telegram", "333"):
+            raise RuntimeError("Telegram /start was blocked by older ignored updates")
         from email_api import send_email
         with patch.dict(os.environ, {"BREVO_API_KEY": "ci-only-key", "BREVO_SENDER_EMAIL": "sender@example.com"}):
             with patch("email_api.requests.post") as post:
@@ -96,7 +105,7 @@ def main():
                     raise RuntimeError("Brevo request missing credentials or recipient")
                 if kwargs["json"]["textContent"] != "New IUH activity":
                     raise RuntimeError("Brevo request missing message body")
-    print("OCR models, public page, Email subscription, subscriber fanout and Brevo request: passed")
+    print("OCR models, public page, Email subscription, Telegram /start, subscriber fanout and Brevo request: passed")
 
 
 if __name__ == "__main__":

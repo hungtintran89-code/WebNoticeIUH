@@ -46,16 +46,17 @@ def poll_commands(store=None):
         offset = max(offset, update.get("update_id", 0) + 1)
         message = update.get("message", {})
         chat = message.get("chat", {})
-        if chat.get("type") != "private" or chat.get("id") != message.get("from", {}).get("id"):
-            continue
-        if int(message.get("date", 0)) < started:
-            continue
-        command = message.get("text", "").split(maxsplit=1)[0].split("@", 1)[0].lower()
-        address = str(chat["id"])
-        if command == "/start":
-            store.set_subscriber("telegram", address, True)
-            send_message(token, address, "Đã bật nhận thông báo hoạt động IUH. Gửi /stop để hủy nhận.")
-        elif command == "/stop":
-            store.set_subscriber("telegram", address, False)
-            send_message(token, address, "Đã hủy nhận thông báo. Gửi /start để bật lại.")
+        if (
+            chat.get("type") == "private"
+            and chat.get("id") == message.get("from", {}).get("id")
+            and int(message.get("date", 0)) >= started
+        ):
+            command = message.get("text", "").split(maxsplit=1)[0].split("@", 1)[0].lower()
+            address = str(chat["id"])
+            if command == "/start":
+                store.set_subscriber("telegram", address, True)
+                send_message(token, address, "Đã bật nhận thông báo hoạt động IUH. Gửi /stop để hủy nhận.")
+            elif command == "/stop":
+                store.set_subscriber("telegram", address, False)
+                send_message(token, address, "Đã hủy nhận thông báo. Gửi /start để bật lại.")
         store.put("bot_update_offset", str(offset))
