@@ -45,18 +45,22 @@ def recognize(image_bytes, primary, legacy=None):
         return None
     candidate = primary_results[0]
     # Different models can make the same mistake on an interference line.
-    # Test both a geometric perturbation and background suppression.
+    # Allow one outlier among geometric/background variants; thresholding can
+    # turn a zero into the letter O even when both models agree on the source.
     gray = np.asarray(image.convert("L"))
     _, binary = cv2.threshold(gray, 0, 255, cv2.THRESH_BINARY | cv2.THRESH_OTSU)
     perturbations = [image.rotate(angle, Image.Resampling.BICUBIC, fillcolor="white") for angle in (-3, 3)]
     perturbations.append(Image.fromarray(binary).convert("RGB"))
     if image.width > 4 and image.height > 4:
         perturbations.append(image.crop((1, 1, image.width - 1, image.height - 1)))
+    disagreements = 0
     for perturbed in perturbations:
         stream = io.BytesIO()
         perturbed.save(stream, format="PNG")
         result = primary.classification(stream.getvalue()).strip()
-        if re.fullmatch(r"[A-Za-z0-9]{5}", result) and result != candidate:
-            return None
+        if result != candidate:
+            disagreements += 1
+    if disagreements > 1:
+        return None
     legacy_results = [legacy.classification(view).strip() for view in views]
     return candidate if all(result == candidate for result in legacy_results) else None
