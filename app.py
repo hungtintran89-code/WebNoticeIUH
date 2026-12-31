@@ -78,7 +78,7 @@ def email_request():
     action = "verify"
     try:
         code = store.create_email_challenge(address, action)
-        send_email(address, "Mã xác nhận IUH Watch", f"Mã xác nhận của bạn: {code}\nMã có hiệu lực 10 phút. Nếu không yêu cầu, bạn có thể bỏ qua email này.")
+        send_email(address, "Mã đăng ký IUH Watch", f"Nhập mã này để đăng ký nhận thông báo IUH Watch: {code}\nMã có hiệu lực 10 phút. Nếu không yêu cầu, bạn có thể bỏ qua email này.")
     except ValueError:
         flash("Vui lòng chờ 90 giây trước khi xin mã mới.", "error")
         return redirect(url_for("index"))
@@ -102,22 +102,12 @@ def email_confirm():
     if result is None:
         flash("Mã sai, hết hạn hoặc đã dùng quá số lần cho phép.", "error")
     else:
-        session["email_verified"] = address
-        session.pop("email_pending", None)
         if result:
-            flash("Đã xác minh Email. Địa chỉ này đang nhận thông báo.", "success")
+            session["email_verified"] = address
         else:
-            flash("Đã xác minh Email nhưng chưa bật nhận tin. Bấm 'Đăng ký nhận qua Email' để hoàn tất.", "success")
-    return redirect(url_for("index"))
-
-
-@app.post("/email/subscribe")
-def email_subscribe():
-    address = session.get("email_verified", "")
-    if not address:
-        abort(403)
-    store.set_subscriber("email", address, True)
-    flash("Đã bật nhận thông báo qua Email.", "success")
+            session.pop("email_verified", None)
+        session.pop("email_pending", None)
+        flash("Đã đăng ký nhận tin qua Email." if result else "Đã hủy nhận tin qua Email.", "success")
     return redirect(url_for("index"))
 
 
@@ -126,18 +116,10 @@ def email_cancel():
     address = session.get("email_verified", "")
     if not address or not store.subscriber_enabled("email", address):
         abort(403)
-    try:
-        code = store.create_email_challenge(address, "cancel")
-        send_email(address, "Mã hủy nhận IUH Watch", f"Mã xác nhận hủy nhận: {code}\nMã có hiệu lực 10 phút.")
-    except ValueError:
-        flash("Vui lòng chờ 90 giây trước khi xin mã mới.", "error")
-        return redirect(url_for("index"))
-    except Exception:
-        store.discard_email_challenge(address)
-        flash("Chưa gửi được mã hủy. Hãy thử lại sau.", "error")
-        return redirect(url_for("index"))
-    session["email_pending"] = address
-    flash("Đã gửi mã hủy về email. Nhập mã để xác nhận.", "success")
+    store.set_subscriber("email", address, False)
+    session.pop("email_verified", None)
+    session.pop("email_pending", None)
+    flash("Đã hủy nhận tin qua Email.", "success")
     return redirect(url_for("index"))
 
 
