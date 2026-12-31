@@ -10,9 +10,10 @@ import requests
 from bs4 import BeautifulSoup
 
 from crypto import unseal, seal
-from configuration import get_config, account_signature
+from configuration import get_config
 from store import Store, utc_now
 from telegram_api import send_message
+from email_api import send_email
 
 
 BASE = "https://doantn.iuh.edu.vn/"
@@ -71,26 +72,13 @@ def login(session, username, password, max_attempts=3, max_captcha_images=20):
         else:
             raise RuntimeError("IUH_CAPTCHA_UNREADABLE")
         fields.update({"mssv": username, "password": password, "security_code": code, "btLogin": "Đăng nhập"})
-        submitted = session.post(LOGIN, data=fields, timeout=HTTP_TIMEOUT)
-        submitted.raise_for_status()
+        session.post(LOGIN, data=fields, timeout=HTTP_TIMEOUT).raise_for_status()
         response = session.get(EVENTS, timeout=HTTP_TIMEOUT)
         if logged_in(response):
             return response
-        feedback = login_feedback(submitted.text) + " " + login_feedback(response.text)
-        if re.search(r"(?:tài khoản|mật khẩu|mssv).{0,60}(?:không đúng|không chính xác|không tồn tại|sai)|(?:sai|không đúng).{0,30}(?:tài khoản|mật khẩu|thông tin đăng nhập)", feedback, re.I):
-            raise RuntimeError("IUH_INVALID_CREDENTIALS")
         if attempt < max_attempts - 1:
             time.sleep(2)
     raise RuntimeError("IUH_LOGIN_FAILED")
-
-
-def login_feedback(html):
-    if not isinstance(html, str):
-        return ""
-    page = BeautifulSoup(html, "html.parser")
-    notices = [node.get_text(" ", strip=True) for node in page.select('.alert, .error, .text-danger')]
-    notices.extend(re.findall(r"alert\s*\(\s*['\"]([^'\"]+)", html))
-    return " ".join(notices)
 
 
 def parse_events(html):
@@ -203,8 +191,6 @@ def _tick(store=None, manual=False, owner=None):
     config = get_config(store)
     if not config.get("username") or not config.get("password"):
         return {"ok": False, "status": "not_configured"}
-    if enabled and (not config.get("telegram_token") or not config.get("telegram_chat_id")):
-        return {"ok": False, "status": "telegram_not_linked"}
     generation = store.get("config_generation", "0")
     store.put("last_check", utc_now())
     last_failure = float(store.get("last_login_failure", "0"))
@@ -218,7 +204,6 @@ def _tick(store=None, manual=False, owner=None):
         response = session.get(EVENTS, timeout=HTTP_TIMEOUT)
         if not logged_in(response):
             if time.time() - last_failure < 600:
-                store.put("last_error", "login_cooldown")
                 return {"ok": False, "status": "login_cooldown"}
             try:
                 response = login(session, config["username"], config["password"])
@@ -247,9 +232,6 @@ def _tick(store=None, manual=False, owner=None):
         )
         if applied is None:
             return {"ok": True, "status": "superseded"}
-        store.put("verified_account", account_signature(config))
-        if manual:
-            store.restore_subscription(config, generation)
         sent = 0
         for notification in store.pending_notifications():
             if (
@@ -259,19 +241,27 @@ def _tick(store=None, manual=False, owner=None):
                 break
             if owner and not store.renew_lease(owner):
                 break
-            item = notification["item"]
+            store.queue_subscriber_deliveries(notification["key"], notification["item"])
+            store.notification_sent(notification["key"])
+        for key, channel, address, item, attempts in store.due_deliveries():
+            if owner and not store.renew_lease(owner):
+                break
+            if not store.subscriber_enabled(channel, address):
+                continue
             message = (
                 f"IUH có hoạt động mới\n\n{item['title']}\n"
                 f"Điểm: {item['points']} | Hạn đăng ký: {item['deadline']}\n"
                 f"Trạng thái: {item['status']}\n{item['link']}"
             )
             try:
-                delivered = telegram_send(config["telegram_token"], config["telegram_chat_id"], message)
-                store.notification_sent(notification["key"], (delivered or {}).get("message_id", ""))
+                if channel == "telegram":
+                    telegram_send(config["telegram_token"], address, message)
+                else:
+                    send_email(address, "IUH có hoạt động mới", message)
+                store.complete_delivery(key, channel, address, True, attempts)
                 sent += 1
             except Exception:
-                store.notification_failed(notification["key"], notification["attempts"])
-                raise RuntimeError("TELEGRAM_SEND_FAILED") from None
+                store.complete_delivery(key, channel, address, False, attempts)
         status = "baseline" if applied["baseline_created"] else "checked" if enabled else "preview"
         return {"ok": True, "status": status, "count": len(items), "sent": sent}
     except Exception as exc:
@@ -280,13 +270,10 @@ def _tick(store=None, manual=False, owner=None):
             "IUH_LOGIN_FORM_CHANGED",
             "IUH_CAPTCHA_UNREADABLE",
             "IUH_LOGIN_FAILED",
-            "IUH_INVALID_CREDENTIALS",
             "IUH_EVENT_TABLE_EMPTY_OR_CHANGED",
             "TELEGRAM_SEND_FAILED",
         }
         error = str(exc) if str(exc) in allowed else type(exc).__name__
-        if error == "IUH_INVALID_CREDENTIALS":
-            store.put("verified_account", "")
         store.put("last_error", error)
         return {"ok": False, "status": error}
     finally:

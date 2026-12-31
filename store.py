@@ -4,6 +4,9 @@ import os
 import json
 import sqlite3
 import time
+import hashlib
+import hmac
+import secrets
 from contextlib import contextmanager
 from datetime import datetime, UTC
 from pathlib import Path
@@ -45,7 +48,9 @@ class Store:
     def _init(self):
         with self.connect() as db:
             db.execute("CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL)")
-            db.execute("CREATE TABLE IF NOT EXISTS accounts (username TEXT PRIMARY KEY, credentials TEXT NOT NULL, notifications_enabled INTEGER NOT NULL DEFAULT 0)")
+            db.execute("CREATE TABLE IF NOT EXISTS subscribers (channel TEXT NOT NULL, address TEXT NOT NULL, enabled INTEGER NOT NULL, verified_at TEXT NOT NULL, PRIMARY KEY(channel,address))")
+            db.execute("CREATE TABLE IF NOT EXISTS email_challenges (address TEXT PRIMARY KEY, digest TEXT NOT NULL, expires DOUBLE PRECISION NOT NULL, next_request DOUBLE PRECISION NOT NULL, attempts INTEGER NOT NULL, action TEXT NOT NULL)")
+            db.execute("CREATE TABLE IF NOT EXISTS deliveries (event_key TEXT NOT NULL, channel TEXT NOT NULL, address TEXT NOT NULL, payload TEXT NOT NULL, status TEXT NOT NULL, attempts INTEGER NOT NULL DEFAULT 0, next_attempt DOUBLE PRECISION NOT NULL DEFAULT 0, PRIMARY KEY(event_key,channel,address))")
             db.execute(
                 "CREATE TABLE IF NOT EXISTS seen (key TEXT PRIMARY KEY, title TEXT NOT NULL, first_seen TEXT NOT NULL)"
             )
@@ -60,22 +65,14 @@ class Store:
                     self.sql("INSERT INTO settings(key,value) VALUES (%s,%s) ON CONFLICT(key) DO NOTHING"),
                     (key, value),
                 )
-            existing = self._get(db, "config")
-            if existing:
-                from crypto import unseal, seal
-                config = unseal(existing)
-                if config.get("username"):
-                    db.execute(self.sql("INSERT INTO accounts(username,credentials,notifications_enabled) VALUES (%s,%s,%s) ON CONFLICT(username) DO NOTHING"), (config["username"], seal({"username": config["username"], "password": config.get("password", "")}), int(self._get(db, "notifications_enabled", "0"))))
-
-    def account_subscription(self, username):
-        with self.connect() as db:
-            row = db.execute(self.sql("SELECT notifications_enabled FROM accounts WHERE username=%s"), (username,)).fetchone()
-        return bool(row and row[0])
-
-    def restore_subscription(self, config, generation):
-        if config.get("telegram_token") and config.get("telegram_chat_id") and self.get("notifications_enabled", "0") != "1" and self.account_subscription(config["username"]):
-            return self.set_monitoring(True, expected_generation=generation)
-        return False
+            # Keep the recipient that was linked in the original one-chat setup.
+            legacy = self._get(db, "config")
+            if legacy:
+                from crypto import unseal
+                config = unseal(legacy)
+                chat_id = str(config.get("telegram_chat_id", ""))
+                if chat_id and self._get(db, "notifications_enabled", "0") == "1":
+                    db.execute(self.sql("INSERT INTO subscribers(channel,address,enabled,verified_at) VALUES ('telegram',%s,1,%s) ON CONFLICT(channel,address) DO NOTHING"), (chat_id, utc_now()))
 
     def _lock_configuration(self, db):
         # A harmless write serializes revisions on SQLite and locks the row on PG.
@@ -117,12 +114,8 @@ class Store:
 
     def save_configuration(self, encrypted, account_changed=False):
         """Pause before replacing credentials; discard work for the old revision."""
-        from crypto import unseal, seal
-        config = unseal(encrypted)
         with self.connect() as db:
             self._lock_configuration(db)
-            if config.get("username"):
-                db.execute(self.sql("INSERT INTO accounts(username,credentials,notifications_enabled) VALUES (%s,%s,0) ON CONFLICT(username) DO UPDATE SET credentials=excluded.credentials"), (config["username"], seal({"username": config["username"], "password": config.get("password", "")})))
             self._put(db, "config", encrypted)
             self._put(db, "config_generation", int(self._get(db, "config_generation", "0")) + 1)
             for key, value in {
@@ -154,11 +147,6 @@ class Store:
             if enabled and self._get(db, "notifications_enabled", "0") == value:
                 return False
             self._put(db, "notifications_enabled", value)
-            encrypted = self._get(db, "config")
-            if encrypted:
-                from crypto import unseal
-                username = unseal(encrypted).get("username")
-                db.execute(self.sql("UPDATE accounts SET notifications_enabled=%s WHERE username=%s"), (int(enabled), username))
             self._put(db, "baseline", "0")
             self._put(db, "config_generation", int(self._get(db, "config_generation", "0")) + 1)
             self._put(db, "last_error", "")
@@ -296,6 +284,69 @@ class Store:
         with self.connect() as db:
             rows = db.execute("SELECT status,COUNT(*) FROM notification_outbox GROUP BY status").fetchall()
         return dict(rows)
+
+    def subscriber_enabled(self, channel, address):
+        with self.connect() as db:
+            row = db.execute(self.sql("SELECT enabled FROM subscribers WHERE channel=%s AND address=%s"), (channel, address)).fetchone()
+        return bool(row and row[0])
+
+    def create_email_challenge(self, address, action):
+        code = f"{secrets.randbelow(1000000):06d}"
+        digest = hmac.new(os.environ["DATA_ENCRYPTION_KEY"].encode(), (address + ":" + code).encode(), hashlib.sha256).hexdigest()
+        now = time.time()
+        with self.connect() as db:
+            row = db.execute(self.sql("SELECT next_request FROM email_challenges WHERE address=%s"), (address,)).fetchone()
+            if row and row[0] > now:
+                raise ValueError("EMAIL_RATE_LIMITED")
+            db.execute(self.sql("INSERT INTO email_challenges(address,digest,expires,next_request,attempts,action) VALUES (%s,%s,%s,%s,0,%s) ON CONFLICT(address) DO UPDATE SET digest=excluded.digest,expires=excluded.expires,next_request=excluded.next_request,attempts=0,action=excluded.action"), (address, digest, now + 600, now + 90, action))
+        return code
+
+    def discard_email_challenge(self, address):
+        with self.connect() as db:
+            db.execute(self.sql("DELETE FROM email_challenges WHERE address=%s"), (address,))
+
+    def confirm_email_challenge(self, address, code):
+        digest = hmac.new(os.environ["DATA_ENCRYPTION_KEY"].encode(), (address + ":" + code).encode(), hashlib.sha256).hexdigest()
+        with self.connect() as db:
+            row = db.execute(self.sql("SELECT digest,expires,attempts,action FROM email_challenges WHERE address=%s"), (address,)).fetchone()
+            if not row or row[1] < time.time() or row[2] >= 5:
+                return None
+            db.execute(self.sql("UPDATE email_challenges SET attempts=attempts+1 WHERE address=%s"), (address,))
+            if not hmac.compare_digest(row[0], digest):
+                return None
+            db.execute(self.sql("DELETE FROM email_challenges WHERE address=%s"), (address,))
+            existing = db.execute(self.sql("SELECT enabled FROM subscribers WHERE channel='email' AND address=%s"), (address,)).fetchone()
+            enabled = bool(existing and existing[0]) if row[3] == "verify" else row[3] == "subscribe"
+            if row[3] != "verify":
+                db.execute(self.sql("INSERT INTO subscribers(channel,address,enabled,verified_at) VALUES ('email',%s,%s,%s) ON CONFLICT(channel,address) DO UPDATE SET enabled=excluded.enabled,verified_at=excluded.verified_at"), (address, int(enabled), utc_now()))
+            if row[3] == "cancel":
+                db.execute(self.sql("UPDATE deliveries SET status='cancelled' WHERE channel='email' AND address=%s AND status='pending'"), (address,))
+            return enabled
+
+    def set_subscriber(self, channel, address, enabled):
+        with self.connect() as db:
+            db.execute(self.sql("INSERT INTO subscribers(channel,address,enabled,verified_at) VALUES (%s,%s,%s,%s) ON CONFLICT(channel,address) DO UPDATE SET enabled=excluded.enabled,verified_at=excluded.verified_at"), (channel, address, int(enabled), utc_now()))
+            if not enabled:
+                db.execute(self.sql("UPDATE deliveries SET status='cancelled' WHERE channel=%s AND address=%s AND status='pending'"), (channel, address))
+
+    def queue_subscriber_deliveries(self, event_key, item):
+        payload = json.dumps(item, ensure_ascii=False)
+        with self.connect() as db:
+            rows = db.execute("SELECT channel,address FROM subscribers WHERE enabled=1").fetchall()
+            for channel, address in rows:
+                db.execute(self.sql("INSERT INTO deliveries(event_key,channel,address,payload,status) VALUES (%s,%s,%s,%s,'pending') ON CONFLICT(event_key,channel,address) DO NOTHING"), (event_key, channel, address, payload))
+
+    def due_deliveries(self):
+        with self.connect() as db:
+            rows = db.execute(self.sql("SELECT d.event_key,d.channel,d.address,d.payload,d.attempts FROM deliveries d JOIN subscribers s ON s.channel=d.channel AND s.address=d.address WHERE d.status='pending' AND s.enabled=1 AND d.next_attempt<=%s ORDER BY d.event_key LIMIT 30"), (time.time(),)).fetchall()
+        return [(key, channel, address, json.loads(payload), attempts) for key, channel, address, payload, attempts in rows]
+
+    def complete_delivery(self, key, channel, address, successful, attempts):
+        with self.connect() as db:
+            if successful:
+                db.execute(self.sql("UPDATE deliveries SET status='sent' WHERE event_key=%s AND channel=%s AND address=%s AND status='pending'"), (key, channel, address))
+            else:
+                db.execute(self.sql("UPDATE deliveries SET attempts=attempts+1,next_attempt=%s WHERE event_key=%s AND channel=%s AND address=%s AND status='pending'"), (time.time() + min(3600, 30 * 2 ** min(attempts, 7)), key, channel, address))
 
     def finish_pairing(self, encrypted_config, generation, expected_pairing):
         with self.connect() as db:

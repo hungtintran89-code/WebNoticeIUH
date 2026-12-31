@@ -9,14 +9,24 @@ services:
     envVars:
       - key: APP_SECRET_KEY
         sync: false
-      - key: APP_ADMIN_PASSWORD
-        sync: false
       - key: DATA_ENCRYPTION_KEY
         sync: false
       - key: CRON_SECRET
         sync: false
+      - key: IUH_USERNAME
+        sync: false
+      - key: IUH_PASSWORD
+        sync: false
+      - key: TELEGRAM_BOT_TOKEN
+        sync: false
+      - key: SMTP_USER
+        sync: false
+      - key: SMTP_APP_PASSWORD
+        sync: false
       - key: DATABASE_URL
         sync: false
+      - key: AUTO_WATCHER
+        value: "1"
       - key: COOKIE_SECURE
         value: "1"
       - key: REQUIRE_DATABASE_URL

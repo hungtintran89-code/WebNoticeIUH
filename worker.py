@@ -23,12 +23,15 @@ def wake():
 
 
 def run_loop():
+    from configuration import get_config
     from store import Store
+    from telegram_bot import poll_commands
     from watcher import tick
 
     store = Store()
     next_due = 0
     last_heartbeat = 0
+    last_bot_poll = 0
     while not _stop.is_set():
         try:
             now = time.time()
@@ -36,8 +39,17 @@ def run_loop():
                 store.put("worker_heartbeat", str(now))
                 last_heartbeat = now
             state = store.get_many(("notifications_enabled", "manual_check_requested"))
+            if now - last_bot_poll >= 5:
+                try:
+                    poll_commands(store)
+                except Exception as exc:
+                    print({"component": "telegram_commands", "error": type(exc).__name__}, flush=True)
+                last_bot_poll = now
             manual = state.get("manual_check_requested") == "1"
-            enabled = state.get("notifications_enabled") == "1"
+            config = get_config(store)
+            enabled = bool(config.get("username") and config.get("password"))
+            if enabled and state.get("notifications_enabled") != "1":
+                store.set_monitoring(True)
             if manual or (enabled and now >= next_due):
                 if manual:
                     store.put("manual_check_requested", "0")
