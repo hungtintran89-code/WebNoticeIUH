@@ -58,7 +58,5 @@ def recognize(image_bytes, primary, legacy=None):
         result = primary.classification(stream.getvalue()).strip()
         if re.fullmatch(r"[A-Za-z0-9]{5}", result) and result != candidate:
             return None
-    for view in views:
-        if legacy.classification(view).strip() == candidate:
-            return candidate
-    return None
+    legacy_results = [legacy.classification(view).strip() for view in views]
+    return candidate if all(result == candidate for result in legacy_results) else None

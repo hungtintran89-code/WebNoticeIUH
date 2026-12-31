@@ -4,6 +4,7 @@
 
 - Anh yêu cầu chạy 100 phiên đăng nhập thật, thống kê thành công/thất bại và sửa OCR nếu gặp lỗi. `benchmark_login.py` dùng cookie mới cho mỗi phiên, tối đa một lần gửi form/phiên, tối thiểu 5 giây giữa hai phiên; dừng ngay khi gặp lỗi để phân tích. Ảnh CAPTCHA và báo cáo nằm trong `data/benchmark-100-20261231/`, không đưa lên Git.
 - Đã nâng giới hạn từ 50 lên 100 và đang chuẩn bị chạy. Không chạy test giao diện hoặc bộ test khác theo yêu cầu.
+- Lượt 1–6 đăng nhập thành công; lượt 7 IUH báo mã xác nhận sai. Ảnh đã gửi cho thấy mô hình OCR cũ đổi ký tự đầu từ `7` sang `2` khi phóng to. Đã sửa bộ lọc để chỉ gửi mã khi mô hình cũ đồng ý trên cả ảnh gốc và ảnh phóng to, sau đó tiếp tục đợt đo.
 
 ## 31/12: một nguồn IUH, nhiều người nhận — trạng thái hiện tại
 
