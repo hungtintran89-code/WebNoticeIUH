@@ -15,13 +15,12 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  test:
-    name: Check public subscriptions and OCR
+  ci:
+    name: ci
     runs-on: ubuntu-latest
     timeout-minutes: 15
     env:
       AUTO_WATCHER: "0"
-      LOCAL_ACCESS: "0"
       PYTHONUTF8: "1"
       PIP_DISABLE_PIP_VERSION_CHECK: "1"
     steps:
