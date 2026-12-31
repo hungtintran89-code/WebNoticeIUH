@@ -148,8 +148,8 @@ def main():
     parser.add_argument("--total", type=int, default=50)
     parser.add_argument("--interval", type=float, default=5)
     args = parser.parse_args()
-    if not 1 <= args.total <= 50 or args.interval < 5:
-        parser.error("Use at most 50 trials and an interval of at least 5 seconds")
+    if not 1 <= args.total <= 100 or args.interval < 5:
+        parser.error("Use at most 100 trials and an interval of at least 5 seconds")
     directory = (ROOT / args.run_dir).resolve()
     if not directory.is_relative_to(ROOT / "data"):
         parser.error("run-dir must be inside data")
