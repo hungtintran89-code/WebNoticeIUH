@@ -1,70 +1,111 @@
 # IUH Watch
 
-Một tài khoản IUH riêng cho worker đọc mục **Đăng ký tham gia**. Khi có hoạt động mới, worker gửi cùng tin tới tất cả người đã đăng ký qua Telegram hoặc Email. Người nhận không nhập MSSV hay mật khẩu IUH trên trang công khai.
+[![CI](https://github.com/hungtintran89-code/WebNoticeIUH/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/hungtintran89-code/WebNoticeIUH/actions/workflows/ci.yml)
 
-## Trang nhận tin
+**Nhận thông báo khi mục Đăng ký tham gia trên cổng IUH có hoạt động mới.** Một tài khoản IUH riêng được worker dùng để đọc danh sách; người đăng ký nhận tin không cần cung cấp MSSV hoặc mật khẩu IUH.
 
-- **Telegram:** mở bot từ nút trên web, bấm Start hoặc gửi `/start` để nhận. Gửi `/stop` trong bot để hủy. Mỗi cuộc trò chuyện cá nhân có trạng thái riêng.
-- **Email:** nhập địa chỉ, nhận mã 6 số qua kênh gửi mail đã cấu hình, rồi nhập mã trên web. Mã đúng sẽ lập tức bật nhận tin (`subscribers.enabled=1`) và hiện **Đã đăng ký nhận tin** cùng nút **Hủy đăng ký nhận tin**. Bấm hủy trong phiên vừa xác minh sẽ tắt nhận ngay (`enabled=0`) và hủy các lượt gửi đang chờ cho địa chỉ đó. Mã hết hạn sau 10 phút, tối đa 5 lần nhập sai và mỗi địa chỉ chỉ xin mã mới sau 90 giây.
-- Bài đang có khi worker tạo mốc đầu tiên không được gửi dồn; chỉ hoạt động mới sau mốc mới phát tin.
+**Trang sử dụng:** [https://iuh-watch.vercel.app/](https://iuh-watch.vercel.app/)
 
-## Chạy trên máy
+## Đăng ký nhận tin
 
-Python 3.11–3.13:
+| Kênh | Bật nhận tin | Hủy nhận tin |
+| --- | --- | --- |
+| Telegram | Mở bot từ [trang web](https://iuh-watch.vercel.app/) và bấm **Start**, hoặc gửi `/start` trong cuộc trò chuyện riêng. | Gửi `/stop` cho bot. |
+| Email | Nhập địa chỉ trên web, nhận mã 6 số qua email và nhập mã. Xác minh thành công sẽ bật nhận tin ngay. | Sau khi xác minh email trong phiên hiện tại, bấm **Hủy đăng ký nhận tin** trên web. |
+
+Mã email có hiệu lực 10 phút, tối đa 5 lần nhập sai; cùng một địa chỉ cần chờ 90 giây trước khi xin mã mới. Lần quét tạo mốc đầu tiên không gửi dồn các bài đã có từ trước; các hoạt động phát hiện sau mốc mới được xếp hàng thông báo.
+
+## Cách hệ thống hoạt động
+
+```mermaid
+flowchart LR
+    IUH["Cổng IUH<br/>Đăng ký tham gia"] --> W["Worker trên Render<br/>đăng nhập, đọc CAPTCHA, quét hoạt động"]
+    W --> DB[(PostgreSQL / Supabase)]
+    DB --> S["Bộ gửi trên Render"]
+    S --> T["Telegram bot"]
+    S --> E["Brevo Email API"]
+    T --> R["Người đăng ký"]
+    E --> R
+    R --> V["Web trên Vercel"]
+    V --> A["Flask trên Render"]
+    A --> DB
+```
+
+- Worker dùng **một tài khoản IUH** và phiên đăng nhập của tài khoản đó. CAPTCHA được đọc bằng mô hình OCR chạy trong ứng dụng. Worker quét mặc định mỗi 60 giây sau khi lượt trước kết thúc.
+- Hoạt động được lưu vào `events`; `seen` ghi mốc đã gặp. Hoạt động mới được xếp vào hàng gửi riêng cho từng người nhận trong `deliveries`, rồi gửi qua Telegram hoặc Email. Lượt gửi lỗi được thử lại.
+- Lần quét thành công đầu tiên chỉ tạo mốc, không phát lại hoạt động cũ. Nếu chưa kết nối hoặc đăng nhập IUH thành công, `events` có thể vẫn trống dù trang web và bot đang hoạt động.
+- Vercel hiện **chuyển tiếp yêu cầu** tới ứng dụng Flask trên Render theo [`vercel/vercel.json`](vercel/vercel.json). Web, worker và bot cùng dùng dữ liệu production trong PostgreSQL.
+
+## Chạy trên máy của anh
+
+Yêu cầu: Python 3.11–3.13. Các lệnh dưới đây dành cho PowerShell trên Windows:
 
 ```powershell
+git clone https://github.com/hungtintran89-code/WebNoticeIUH.git
+cd WebNoticeIUH
 py -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
 .\.venv\Scripts\python.exe create_env.py
 ```
 
-Điền `IUH_USERNAME`, `IUH_PASSWORD`, `TELEGRAM_BOT_TOKEN` và một cách gửi mail vào `.env`. **Brevo:** đặt `BREVO_API_KEY` và `BREVO_SENDER_EMAIL` đã xác minh trong Brevo. **Gmail trên máy:** nếu không có `BREVO_API_KEY`, đặt `SMTP_USER` và `SMTP_APP_PASSWORD`. Khi có cả hai cấu hình, Brevo được ưu tiên. Không đưa các giá trị này vào Git. Nếu `.env` và database đã có từ bản cũ, giữ nguyên chúng; worker tiếp tục dùng tài khoản IUH mã hóa trong database.
+Mở file `.env` vừa tạo và điền tài khoản worker `IUH_USERNAME`, `IUH_PASSWORD`. Để nhận tin, cấu hình `TELEGRAM_BOT_TOKEN` từ BotFather và/hoặc một kênh Email:
 
-Để tạo App Password, bật xác minh 2 bước cho tài khoản Google, mở trang [App passwords](https://myaccount.google.com/apppasswords), tạo một mật khẩu cho IUH Watch rồi điền vào hai biến `SMTP_*`. Không gửi App Password qua chat. Sau khi sửa `.env`, khởi động lại `app.py`. Nhập email của anh trên web, lấy mã 6 số rồi xác nhận; địa chỉ được bật nhận tin ngay.
+- **Brevo:** `BREVO_API_KEY` cùng `BREVO_SENDER_EMAIL` đã xác minh. Ứng dụng gửi qua HTTPS API và ưu tiên cách này nếu có API key.
+- **Gmail trên máy:** `SMTP_USER` cùng `SMTP_APP_PASSWORD` (Google App Password) khi không dùng Brevo.
+
+`create_env.py` tự tạo `APP_SECRET_KEY`, `DATA_ENCRYPTION_KEY` và `CRON_SECRET`; lệnh sẽ không ghi đè `.env` đang có. Giữ các khóa này riêng tư. Nếu dùng lại database cũ, **phải giữ nguyên `DATA_ENCRYPTION_KEY`** để đọc cấu hình worker đã mã hóa.
 
 ```powershell
 .\.venv\Scripts\python.exe app.py
 ```
 
-Mở <http://127.0.0.1:5000/>. Web khởi động một worker nền. Worker cần tiến trình máy chủ luôn chạy để quét IUH và nhận lệnh bot. Mặc định kiểm tra IUH mỗi 60 giây (`POLL_SECONDS`, giới hạn 30–3600).
+Mở [http://127.0.0.1:5000/](http://127.0.0.1:5000/). Mặc định bản chạy local dùng `data/watch.sqlite3`; ứng dụng cần tiếp tục chạy để worker quét IUH và nhận lệnh Telegram.
 
-Muốn thử riêng giao diện Email khi chưa cấu hình nhà cung cấp gửi thư, chạy `.\.venv-ci\Scripts\python.exe tools\local_email_trial.py --port 5051`. Mở <http://127.0.0.1:5051/> để đăng ký và <http://127.0.0.1:5051/__local_test_code> để xem mã 6 số. Bản thử chỉ nghe trên máy này, dùng SQLite tạm, không đăng nhập IUH và không gửi Email/Telegram thật; dừng tiến trình sẽ xóa database tạm.
+Các biến và giá trị mặc định khác nằm trong [`.env.example`](.env.example). Trên Linux/macOS, thay `py` bằng `python3` và `.venv\Scripts\python.exe` bằng `.venv/bin/python`.
 
-## Triển khai Render
+## Triển khai production
 
-`render.yaml` tạo web service. Đặt `APP_SECRET_KEY`, `DATA_ENCRYPTION_KEY`, `CRON_SECRET`, `DATABASE_URL`, `IUH_USERNAME`, `IUH_PASSWORD`, `TELEGRAM_BOT_TOKEN`, `BREVO_API_KEY` và `BREVO_SENDER_EMAIL` trong môi trường Render; giữ `COOKIE_SECURE=1`, `REQUIRE_DATABASE_URL=1` và `AUTO_WATCHER=1`. Tạo **API key** trong Brevo, đăng ký/xác minh địa chỉ gửi ở **Senders**, rồi dùng chính địa chỉ đó cho `BREVO_SENDER_EMAIL`. API key của Brevo khác SMTP key. Với database cũ, phải dùng đúng `DATA_ENCRYPTION_KEY` để đọc tài khoản IUH đã lưu. Nếu tạo database mới, cặp `IUH_USERNAME`/`IUH_PASSWORD` được mã hóa và lưu lúc khởi động đầu tiên.
+| Thành phần | Cấu hình cần thiết |
+| --- | --- |
+| PostgreSQL | Tạo database bền vững và đặt `DATABASE_URL` cho Render. Local có thể dùng SQLite; production đặt `REQUIRE_DATABASE_URL=1`. |
+| Render | Dùng [`render.yaml`](render.yaml), hoặc tạo Python Web Service với build command `pip install -r requirements.txt` và **start command `gunicorn -c gunicorn.conf.py --bind 0.0.0.0:$PORT app:app`**. File Gunicorn này khởi động worker nền. |
+| Tài khoản IUH | Đặt `IUH_USERNAME` và `IUH_PASSWORD` cho **một** tài khoản worker riêng. Lần khởi động đầu lưu cấu hình đã mã hóa trong database. |
+| Telegram | Đặt `TELEGRAM_BOT_TOKEN`. Người dùng tự gửi `/start` hoặc `/stop`; không cần lưu sẵn Chat ID của từng người. |
+| Email | Đặt `BREVO_API_KEY` và `BREVO_SENDER_EMAIL` đã xác minh. Dùng **Brevo API key**, không phải SMTP key. Gmail SMTP chỉ là đường dự phòng phù hợp khi chạy local. |
+| Bí mật ứng dụng | Đặt `APP_SECRET_KEY`, `DATA_ENCRYPTION_KEY`, `CRON_SECRET`; bật `COOKIE_SECURE=1` và `AUTO_WATCHER=1`. Không đổi `DATA_ENCRYPTION_KEY` khi vẫn dùng dữ liệu đã mã hóa. |
+| Vercel | Đặt Root Directory là `vercel`. Cấu hình hiện tại chuyển tiếp tới `https://webnoticeiuh.onrender.com`; nếu đổi tên dịch vụ Render, cập nhật URL trong [`vercel/vercel.json`](vercel/vercel.json). |
 
-`DATABASE_URL` phải trỏ tới PostgreSQL bền vững. Render Free ngủ sau 15 phút không có request đến. Anh có thể dùng cron bên ngoài gọi `GET https://<ten-service>.onrender.com/health` mỗi 10 phút để giữ web thức; `/health` không tự quét IUH. Nếu cron ngừng hoặc Render bảo trì, worker cũng ngừng trong thời gian đó. Vercel phù hợp đặt giao diện tĩnh riêng, nhưng tiến trình worker và polling Telegram cần nơi chạy liên tục; cấu hình hiện tại chỉ triển khai app trên Render.
+Với Render Free, nếu dịch vụ ngủ khi không có truy cập thì worker cũng dừng. Có thể cho cron bên ngoài gọi `HEAD` hoặc `GET https://webnoticeiuh.onrender.com/health` mỗi 10 phút để giữ web thức. `/health` **không tự quét IUH**; worker thực hiện việc quét khi tiến trình đang chạy. `POLL_SECONDS` (mặc định 60) điều khiển khoảng cách giữa các lượt quét. Workflow [`.github/workflows/tick.yml`](.github/workflows/tick.yml) chỉ chạy khi bấm thủ công, không phải lịch quét nền.
 
-Worker quét IUH mặc định sau mỗi 60 giây kể từ khi lượt trước kết thúc. GET tới IUH chờ kết nối tối đa 12 giây, chờ dữ liệu tối đa 25 giây và thử tối đa 2 lần khi bị timeout. Có thể chỉnh `IUH_CONNECT_TIMEOUT` (5–30), `IUH_READ_TIMEOUT` (10–60), `IUH_GET_ATTEMPTS` (1–3) trong môi trường Render; đây là giới hạn cho từng request, không phải toàn bộ lượt quét. Nếu Render vẫn luôn `ConnectTimeout`, cần kiểm tra đường mạng từ Render tới IUH; tăng timeout không bảo đảm giải quyết được tuyến bị chặn.
+## Kiểm tra và xử lý sự cố
 
-`GET /api/status` với header `X-Cron-Secret` giống Render trả về heartbeat worker, lần quét cuối, lỗi và giai đoạn lỗi, số hoạt động đã lưu cùng số người nhận Email/Telegram đang bật. Endpoint không trả địa chỉ người nhận hoặc tài khoản IUH. `/health` chỉ xác nhận web trả lời. Sau lần quét IUH thành công đầu tiên, `events` và `seen` sẽ có mốc hoạt động; các bảng hàng gửi chỉ có dữ liệu khi xuất hiện hoạt động mới sau mốc.
+| Kiểm tra | Ý nghĩa |
+| --- | --- |
+| `GET /health` trả 200 | Web đang trả lời; chưa chứng minh worker đã đọc được IUH. |
+| `GET /api/status` với header `X-Cron-Secret` | Trả tuổi heartbeat, `last_check`, `last_success`, lỗi gần nhất, số `events`/`seen`, người nhận đang bật và trạng thái hàng gửi. Không công khai khóa hoặc địa chỉ người nhận. |
+| `events=0`, `last_success` trống | Worker chưa lưu được lần quét IUH thành công. Kiểm tra `last_error` và `last_error_phase` trước khi xem luồng gửi tin. |
+| `last_error=ConnectTimeout`, `last_error_phase=fetch_events` | Kết nối từ nơi chạy worker tới IUH bị timeout **trước bước đăng nhập và OCR**. Ping `/health` hoặc tăng timeout không chứng minh đã khắc phục được kết nối đó. |
 
-## Thử một hoạt động mới và phát tin
-
-Chạy `.\.venv-ci\Scripts\python.exe tools\simulate_activity.py` để mô phỏng trang IUH có thêm một hoạt động. Script dùng SQLite tạm, 2 Email và 2 Telegram giả, không truy cập web trường và không gửi tin ra ngoài; nó xác nhận mốc đầu, fanout cho 4 người và không gửi trùng.
-
-Sau khi triển khai nhánh có endpoint mới trên Render, có thể phát **một tin thử thật** tới tất cả người đang bật nhận bằng `tools/send_test_broadcast.py`. File này đọc `CRON_SECRET` từ `.env` local; giá trị phải trùng Render. Lệnh đầu chỉ xem số người nhận và trạng thái, lệnh có `--send` mới gửi:
+Muốn kiểm tra luồng hoạt động mới mà không truy cập cổng trường hoặc gửi tin thật:
 
 ```powershell
-.\.venv-ci\Scripts\python.exe tools\send_test_broadcast.py --url https://webnoticeiuh.onrender.com
-.\.venv-ci\Scripts\python.exe tools\send_test_broadcast.py --url https://webnoticeiuh.onrender.com --send
+.\.venv\Scripts\python.exe tools\simulate_activity.py
 ```
 
-Tin thử ghi rõ `[THỬ NGHIỆM]` và nói không có hoạt động IUH mới. Server xác thực `X-Cron-Secret`, chỉ cho tạo một đợt mỗi giờ, xếp hàng gửi cho từng `subscribers.enabled=1` và báo số đã gửi/chờ. Nó không tạo bài trên web trường, không ghi vào `events` hoặc `seen`. `GET /api/status` cho xem lại kết quả đợt thử; hàng gửi lỗi được worker thử lại ngay cả khi quét IUH thất bại. Kết quả `sent` nghĩa là nhà cung cấp đã nhận yêu cầu gửi, không chứng minh người dùng đã mở tin.
+Script này tạo SQLite tạm, trang IUH và người nhận giả; nó xác nhận mốc đầu, phát một hoạt động mới tới 2 Email và 2 Telegram giả, rồi quét lại để kiểm tra không gửi trùng. Smoke check cho các luồng đăng ký và gửi giả:
 
-**Render Free gửi mail bằng Brevo HTTPS API:** mã gọi `POST https://api.brevo.com/v3/smtp/email` cho cả mã xác nhận và thông báo hoạt động. Gmail SMTP vẫn dành cho local hoặc Render trả phí, vì Render Free chặn các cổng SMTP 25/465/587. Với gói Brevo Free, giới hạn hiện tại là 300 email/ngày, tính cả mã xác nhận và từng người nhận thông báo. Nếu chưa có `BREVO_API_KEY`, app rơi về Gmail SMTP; trên Render Free đường này sẽ không gửi được.
+```powershell
+.\.venv\Scripts\python.exe tools\smoke_check.py
+```
 
-## Dữ liệu và kỹ thuật
+Quản trị viên có thể xem trước một đợt thử thật trên Render bằng `tools/send_test_broadcast.py --url https://webnoticeiuh.onrender.com`. Chỉ khi thêm `--send`, công cụ mới gửi một tin ghi rõ **[THỬ NGHIỆM]** tới mọi người đang bật nhận; `CRON_SECRET` local phải trùng Render. Server giới hạn một đợt mỗi giờ. Tin thử nằm trong `deliveries`, **không** tạo hoạt động IUH trong `events` hoặc `seen`.
 
-Local dùng `data/watch.sqlite3`, production dùng PostgreSQL qua `DATABASE_URL`. `settings` giữ cấu hình worker mã hóa, `seen`/`events` giữ mốc và hoạt động, `subscribers` giữ từng nơi nhận và cờ bật, `email_challenges` giữ mã băm và hạn dùng, `deliveries` giữ hàng gửi riêng cho mỗi người. Không commit `.env`, `data/`, token hoặc App Password.
+CI trong [`.github/workflows/ci.yml`](.github/workflows/ci.yml) chạy một job `ci` trên PR vào `main`, push lên `main` và khi chạy thủ công. CI kiểm tra repository, nạp OCR và chạy smoke check offline; CI không dùng tài khoản IUH hoặc gửi thông báo thật.
 
-Worker đăng nhập IUH bằng cookie cùng phiên, đọc CAPTCHA bằng các mô hình OCR ONNX cục bộ, rồi đọc ID hoạt động trong bảng Đăng ký tham gia. OCR có thể sai; worker giới hạn số lần thử và thử lại ở chu kỳ sau. Tin gửi lỗi được giữ để thử lại với khoảng chờ. Telegram/email không cung cấp giao dịch chung với database, nên nếu mạng mất sau khi dịch vụ đã nhận tin, có thể có một tin lặp.
+## Dữ liệu và giới hạn
 
-## CI trên GitHub
+Database lưu cấu hình worker đã mã hóa (`settings`), hoạt động và mốc đã gặp (`events`, `seen`), trạng thái nhận tin (`subscribers`), mã email dạng băm có hạn dùng (`email_challenges`) và hàng gửi (`deliveries`). Không commit `.env`, database local, mật khẩu, API key hoặc bot token.
 
-Workflow `.github/workflows/ci.yml` chạy khi có PR vào `main`, push lên `main`, hoặc khi anh bấm **Run workflow**. Nó có đúng một job tên **`ci`**: cài dependency, kiểm tra tương thích và cú pháp, loại file riêng tư, nạp OCR, rồi kiểm tra trang đăng ký, CSRF và health bằng database tạm. CI không đăng nhập IUH hoặc gửi Telegram/Email thật; các thông tin đó không cần đặt trong GitHub Secrets cho workflow này.
+OCR có thể đọc sai CAPTCHA; worker giới hạn số lần thử và thử lại ở chu kỳ sau. Nếu IUH không thể truy cập từ nơi chạy worker, hệ thống không có hoạt động mới để phát dù người dùng vẫn đăng ký được. Trạng thái `sent` của hàng gửi nghĩa là nhà cung cấp đã chấp nhận yêu cầu, chưa xác nhận người nhận đã mở tin; một tin có thể lặp nếu kết nối mất sau khi nhà cung cấp nhận nhưng trước khi database ghi nhận kết quả.
 
-Trong branch rules cho `main`, ở **Require status checks to pass**, chọn đúng check **`ci`** từ GitHub Actions. Xóa check tên cũ **`Check public subscriptions and OCR`** nếu đã thêm; nếu để cả hai, PR mới có thể bị chờ một check không còn được tạo. Sau khi push nhánh hoặc cập nhật PR, xem job `ci` trong tab **Checks** của PR. Không cần bật yêu cầu coverage, deploy hay các check khác để dùng workflow hiện tại.
-
-Xem [Y_TUONG_CHINH.md](Y_TUONG_CHINH.md), [TASKS.md](TASKS.md) và [PROGRESS.md](PROGRESS.md) để tiếp tục công việc.
+Tài liệu tiếp theo: [ý tưởng chính](Y_TUONG_CHINH.md) · [việc cần làm](TASKS.md) · [tiến độ](PROGRESS.md) · [ghi chú bảo mật](SECURITY_NOTES.md).
