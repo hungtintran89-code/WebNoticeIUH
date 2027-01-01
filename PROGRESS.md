@@ -1,5 +1,12 @@
 # Tiến độ — IUH Watch
 
+## 01/01/2027: viết lại README cho người dùng và người triển khai
+
+- Đọc lại Flask routes, worker, Telegram/Email, database, `render.yaml`, `vercel/vercel.json` và CI; tham khảo bố cục README của Uptime Kuma và changedetection.io rồi viết nội dung riêng cho IUH Watch.
+- README mới đưa liên kết [web công khai](https://iuh-watch.vercel.app/) lên đầu, hướng dẫn đăng ký Telegram/Email, sơ đồ luồng, chạy local, triển khai Render + Vercel, chẩn đoán `events=0` và test an toàn. Sửa mô tả Vercel theo cấu hình thực tế: chuyển tiếp mọi yêu cầu tới Render.
+- Link web trả HTTP 200; các liên kết file trong README tồn tại; `tools/check_repository.py` đạt. Đây là thay đổi tài liệu, không thay logic worker hoặc OCR.
+- Mốc cũ ghi `/api/status` 404 chỉ đúng tại thời điểm chưa deploy PR #9. Sau khi PR #9 được triển khai, đã gửi một tin `[THỬ NGHIỆM]` tới 6/6 người đang bật; luồng quét IUH trên Render vẫn từng báo `ConnectTimeout` và cần xác minh riêng.
+
 ## 31/12: mô phỏng hoạt động mới và thêm broadcast thử có nhãn
 
 - Thêm `tools/simulate_activity.py`: trang IUH giả hoàn toàn trên máy, SQLite tạm, 2 Email + 2 Telegram giả, bộ gửi giả. Chạy đạt: mốc đầu 1 hoạt động/0 tin, thêm hoạt động thành 2 `events`/2 `seen` và 4 tin, quét lại 0 tin; không truy cập trường hay gửi ra ngoài.
