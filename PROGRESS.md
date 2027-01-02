@@ -9,6 +9,7 @@
 - Smoke/collector/simulate hiện có đều đạt. Đọc IUH thật bằng tài khoản worker 3/3 lượt thành công (2,1; 2,4; 1,1 giây), thấy 2 bài. Không gửi tin thật.
 - Đọc trạng thái Render thật vẫn `ConnectTimeout`, `fetch_events`, `events=0`, `seen=0`, 7 Email + 1 Telegram đang bật. Bản sửa chưa deploy tại thời điểm kiểm tra. Đã đề nghị kết nối Render để đọc log/triển khai, chưa có quyền quản trị Render hoặc xác nhận kết nối plugin; chưa khẳng định lỗi mạng production hết.
 - Phát hiện PR #11 đã merge commit `099c3c9` vào main trước các commit chẩn đoán/retry mới, nên các commit sau không có CI PR. Đã tạo nhánh `fix/iuh-network-recovery` từ main mới và chuyển đủ các commit tiếp nối sang; cần dùng PR mới cho phần sửa mạng xấu, không dựa vào CI cũ của #11.
+- Đã tạo draft PR [#12](https://github.com/hungtintran89-code/WebNoticeIUH/pull/12). Job `ci` của commit `97597b4` đạt trên GitHub, bao gồm 13 kiểm thử mạng xấu mới: https://github.com/hungtintran89-code/WebNoticeIUH/actions/runs/53334684473 . Anh trả lời chưa kết nối được Render và cần hướng dẫn; đã hướng dẫn luồng Connect → đăng nhập Render → Authorize. Đang chờ quyền truy cập runtime để tiếp tục chẩn đoán, không coi CI xanh là đã khắc phục đường mạng production.
 
 ## 03/01/2027: hướng xử lý lâu dài lỗi mạng
 
