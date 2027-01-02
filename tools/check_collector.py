@@ -72,6 +72,20 @@ def main():
             status = client.get("/api/status", headers=headers)
             if status.json["events"] != 3 or status.json["seen"] != 3 or status.json["deliveries"] != {"sent": 4}:
                 raise RuntimeError(f"Collector did not persist event and delivery state: {status.json}")
+            with patch.dict(os.environ, {"IUH_SCAN_MODE": "collector", "IUH_COLLECTOR_URL": "https://collector.example"}), patch("app.requests.post") as post, patch("app.tick") as direct:
+                post.return_value.__enter__.return_value.status_code = 202
+                if client.post("/api/tick").status_code != 403:
+                    raise RuntimeError("Collector trigger accepted an unauthenticated request")
+                post.assert_not_called()
+                triggered = client.post("/api/tick", headers=headers)
+                if triggered.status_code != 202 or triggered.json["status"] != "requested":
+                    raise RuntimeError("Backend did not trigger the hosted collector")
+                direct.assert_not_called()
+                if post.call_args.kwargs["allow_redirects"]:
+                    raise RuntimeError("Collector trigger followed a redirect with the administrative key")
+                post.return_value.__enter__.return_value.status_code = 302
+                if client.post("/api/tick", headers=headers).status_code != 503:
+                    raise RuntimeError("Backend accepted a redirected collector trigger")
     print("Collector auth, validation, baseline, one-time backfill, automatic fanout and persistence: passed")
 
 

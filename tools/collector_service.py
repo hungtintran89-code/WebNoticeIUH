@@ -36,6 +36,7 @@ class Collector:
             raise RuntimeError("MISSING_COLLECTOR_CONFIGURATION")
         self.interval = bounded_int("POLL_SECONDS", 60, 60, 3600)
         self.stop = threading.Event()
+        self.wake = threading.Event()
         self.lock = threading.Lock()
         self.state = {
             "last_check": None, "last_success": None, "last_error": None,
@@ -98,24 +99,13 @@ class Collector:
                 with self.lock:
                     self.state["next_check"] = time.time() + delay
                 print(json.dumps(output), flush=True)
-                self.stop.wait(delay)
+                self.wake.wait(delay)
+                self.wake.clear()
 
 
 def make_handler(collector):
     class Handler(BaseHTTPRequestHandler):
-        def do_GET(self):
-            code = 200
-            if self.path == "/health":
-                data = {"ok": collector.thread.is_alive()}
-                code = 200 if data["ok"] else 503
-            elif self.path == "/api/status":
-                supplied = self.headers.get("X-Cron-Secret", "")
-                if not hmac.compare_digest(supplied.encode(), collector.secret.encode()):
-                    code, data = 403, {"ok": False}
-                else:
-                    data = collector.status()
-            else:
-                code, data = 404, {"ok": False}
+        def reply(self, code, data):
             body = json.dumps(data).encode()
             self.send_response(code)
             self.send_header("Content-Type", "application/json")
@@ -123,6 +113,32 @@ def make_handler(collector):
             self.send_header("Cache-Control", "no-store")
             self.end_headers()
             self.wfile.write(body)
+
+        def authorized(self):
+            return hmac.compare_digest(self.headers.get("X-Cron-Secret", "").encode(), collector.secret.encode())
+
+        def do_GET(self):
+            code = 200
+            if self.path == "/health":
+                data = {"ok": collector.thread.is_alive()}
+                code = 200 if data["ok"] else 503
+            elif self.path == "/api/status":
+                if not self.authorized():
+                    code, data = 403, {"ok": False}
+                else:
+                    data = collector.status()
+            else:
+                code, data = 404, {"ok": False}
+            self.reply(code, data)
+
+        def do_POST(self):
+            if self.path != "/api/tick":
+                self.reply(404, {"ok": False})
+            elif not self.authorized():
+                self.reply(403, {"ok": False})
+            else:
+                collector.wake.set()
+                self.reply(202, {"ok": True, "status": "requested"})
 
         def log_message(self, format, *args):
             # Do not log user-controlled paths or request headers.
@@ -133,8 +149,13 @@ def make_handler(collector):
 
 def main():
     collector = Collector()
+
+    def stop(*_):
+        collector.stop.set()
+        collector.wake.set()
+
     for signum in (signal.SIGINT, signal.SIGTERM):
-        signal.signal(signum, lambda *_: collector.stop.set())
+        signal.signal(signum, stop)
     with ThreadingHTTPServer(("0.0.0.0", int(os.environ.get("PORT", "10000"))), make_handler(collector)) as server:
         server.timeout = 1
         collector.thread.start()
@@ -142,7 +163,7 @@ def main():
             while not collector.stop.is_set():
                 server.handle_request()
         finally:
-            collector.stop.set()
+            stop()
             collector.thread.join(timeout=5)
 
 
