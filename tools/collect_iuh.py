@@ -81,7 +81,8 @@ def main():
                     if response.status_code != 200 or not result.get("ok"):
                         raise RuntimeError(f"INGEST_FAILED_HTTP_{response.status_code}")
                     backfill_key = None
-                print(json.dumps(output, ensure_ascii=False), flush=True)
+                # ASCII JSON works in Windows terminals with legacy encodings.
+                print(json.dumps(output), flush=True)
             except Exception as exc:
                 # Never print HTTP exception details: they may contain private headers or URLs.
                 error = str(exc) if isinstance(exc, RuntimeError) and str(exc).startswith(("IUH_", "BACKFILL_", "INGEST_")) else type(exc).__name__
