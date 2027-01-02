@@ -73,6 +73,38 @@ class HostedCollectorChecks(unittest.TestCase):
                 Collector().collect_once(school, backend)
         backend.post.assert_not_called()
 
+    def test_busy_ingestion_retries_same_snapshot_without_school_refetch(self):
+        collector = Collector()
+        school, backend = MagicMock(), MagicMock()
+        busy, success = MagicMock(), MagicMock()
+        busy.status_code, busy.json.return_value = 409, {"ok": False, "status": "busy"}
+        success.status_code, success.json.return_value = 200, {"ok": True}
+        contexts = [MagicMock(), MagicMock()]
+        contexts[0].__enter__.return_value = busy
+        contexts[1].__enter__.return_value = success
+        backend.post.side_effect = contexts
+        with patch("tools.collector_service.read_activities", return_value=[{"key": "event-1"}]) as read, patch.object(collector.stop, "wait", return_value=False) as wait:
+            self.assertEqual(collector.collect_once(school, backend), 1)
+        self.assertEqual(read.call_count, 1)
+        self.assertEqual(backend.post.call_count, 2)
+        self.assertEqual(backend.post.call_args_list[0].kwargs["json"], backend.post.call_args_list[1].kwargs["json"])
+        wait.assert_called_once_with(2)
+
+    def test_persistent_busy_is_bounded_and_superseded_is_not_retried(self):
+        school, backend = MagicMock(), MagicMock()
+        reply = backend.post.return_value.__enter__.return_value
+        reply.status_code, reply.json.return_value = 409, {"ok": False, "status": "busy"}
+        with patch("tools.collector_service.read_activities", return_value=[{"key": "event-1"}]), patch("threading.Event.wait", return_value=False):
+            with self.assertRaisesRegex(RuntimeError, "INGEST_HTTP_409"):
+                Collector().collect_once(school, backend)
+        self.assertEqual(backend.post.call_count, 6)
+        backend.post.reset_mock()
+        reply.json.return_value = {"ok": False, "status": "superseded"}
+        with patch("tools.collector_service.read_activities", return_value=[{"key": "event-1"}]):
+            with self.assertRaisesRegex(RuntimeError, "INGEST_HTTP_409"):
+                Collector().collect_once(school, backend)
+        self.assertEqual(backend.post.call_count, 1)
+
     def test_timeout_recovers_and_logs_no_exception_details(self):
         collector = Collector()
         waits = []
@@ -160,6 +192,17 @@ class HostedCollectorChecks(unittest.TestCase):
                 scan.assert_not_called()
         finally:
             release.set()
+
+    def test_empty_delivery_queue_does_not_block_snapshot_ingestion(self):
+        import watcher
+
+        store = MagicMock()
+        store.due_deliveries.return_value = []
+        with patch("watcher.LOCK") as lock:
+            result = watcher.deliver_pending(store=store)
+        self.assertEqual(result["attempted"], 0)
+        lock.acquire.assert_not_called()
+        store.acquire_lease.assert_not_called()
 
 
 if __name__ == "__main__":

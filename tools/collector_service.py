@@ -51,22 +51,29 @@ class Collector:
     def collect_once(self, school, backend):
         school._iuh_deadline = time.monotonic() + bounded_int("IUH_CYCLE_BUDGET", 120, 30, 300)
         items = read_activities(school, self.username, self.password)
-        remaining = school._iuh_deadline - time.monotonic()
-        if remaining <= 0:
-            raise IuhCycleTimeout()
         # Separate sessions keep IUH cookies away from the receiving backend.
         # Never follow redirects with the administrative ingestion header.
-        with backend.post(
-            self.url + "/api/ingest-snapshot", json={"items": items},
-            headers={"X-Cron-Secret": self.secret},
-            timeout=(min(10, remaining / 2), min(60, remaining / 2)), allow_redirects=False,
-        ) as response:
-            if response.status_code != 200:
-                raise RuntimeError(f"INGEST_HTTP_{response.status_code}")
-            result = response.json()
-        if not result.get("ok"):
-            raise RuntimeError("INGEST_REJECTED")
-        return len(items)
+        for attempt in range(6):
+            remaining = school._iuh_deadline - time.monotonic()
+            if remaining <= 0:
+                raise IuhCycleTimeout()
+            with backend.post(
+                self.url + "/api/ingest-snapshot", json={"items": items},
+                headers={"X-Cron-Secret": self.secret},
+                timeout=(min(10, remaining / 2), min(60, remaining / 2)), allow_redirects=False,
+            ) as response:
+                busy = response.status_code == 409 and response.json().get("status") == "busy"
+                if not busy or attempt == 5:
+                    if response.status_code != 200:
+                        raise RuntimeError(f"INGEST_HTTP_{response.status_code}")
+                    if not response.json().get("ok"):
+                        raise RuntimeError("INGEST_REJECTED")
+                    return len(items)
+            # The delivery worker can briefly hold the ingestion lease. Retry
+            # this idempotent snapshot, without refetching IUH or logging in.
+            remaining = school._iuh_deadline - time.monotonic()
+            if remaining <= 0 or self.stop.wait(min(2 ** (attempt + 1), 10, max(0, remaining))):
+                raise IuhCycleTimeout()
 
     def run(self):
         with requests.Session() as school, requests.Session() as backend:
