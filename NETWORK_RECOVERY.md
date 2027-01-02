@@ -46,6 +46,18 @@ Giới hạn Render Free: https://render.com/docs/free — dịch vụ có thể
 
 Giữ `IUH_CONNECT_TIMEOUT=12`, `IUH_READ_TIMEOUT=25`, `IUH_GET_ATTEMPTS=2` khi chẩn đoán. Đây là giới hạn từng lần gọi, không phải giới hạn tổng một lượt quét. Có thể tối ưu tái sử dụng Session và tách vòng nhận Telegram/gửi tin sau; các thay đổi đó không khắc phục đường mạng không kết nối được.
 
+Bản sửa mới có `IUH_CYCLE_BUDGET=120`: kiểm tra ngân sách giữa các thao tác HTTP/OCR, giảm timeout socket theo thời gian còn lại. Đây không phải hard deadline cho DNS hoặc response liên tục chảy từng ít dữ liệu. GET tự thử lại tối đa theo cấu hình khi timeout, ngắt kết nối, HTTP 502/503/504; POST đăng nhập không tự phát lại. HTTP 403/429 và lỗi TLS dừng lượt đó. Các lượt thất bại liên tiếp được giãn lịch tối đa khoảng 15 phút, rồi trở về chu kỳ thường sau khi thành công.
+
+Worker đã tách lượt quét sang một thread để heartbeat và nhận lệnh Telegram tiếp tục hoạt động khi IUH chậm. Hàng gửi vẫn được bảo vệ bằng lease; một lượt quét đang giữ lease có thể làm lượt gửi phải chờ. API `/api/status` bổ sung `consecutive_fetch_failures` và `next_check` để quan sát lịch thử lại.
+
+Kiểm thử điều kiện xấu hoàn toàn offline (kết nối thật chỉ tới máy chủ loopback):
+
+```powershell
+.\.venv\Scripts\python.exe tools\check_iuh_resilience.py
+```
+
+Bao gồm mất mạng dai dẳng và phục hồi, ngắt kết nối, HTTP 503, 403/429, TLS lỗi, ngân sách hết, POST timeout không phát lại, server local phản hồi chậm, heartbeat/Telegram vẫn chạy và dữ liệu/hàng gửi tồn tại qua gián đoạn. Các kiểm thử này chứng minh cách code xử lý lỗi, không chứng minh đường mạng Render đã được sửa.
+
 Trước khi chuyển người dùng sang backend mới, xác nhận:
 
 - Quét IUH thật nhiều chu kỳ liên tiếp, `last_success` cập nhật và lỗi không lặp; theo dõi thêm trong các khung giờ từng bị gián đoạn.

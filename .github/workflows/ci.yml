@@ -44,3 +44,5 @@ jobs:
         run: python tools/smoke_check.py
       - name: Check collector authentication, missed notice backfill and fanout
         run: python tools/check_collector.py
+      - name: Check adverse network conditions and recovery
+        run: python tools/check_iuh_resilience.py

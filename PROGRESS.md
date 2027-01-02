@@ -1,10 +1,13 @@
 # Tiến độ — IUH Watch
 
-## 03/01/2027: kiểm thử mạng xấu và khả năng phục hồi (đang làm)
+## 03/01/2027: kiểm thử mạng xấu và khả năng phục hồi
 
 - Sửa GET: thử lại có giới hạn khi ngắt kết nối hoặc HTTP 502/503/504, dừng ngay khi lỗi TLS hoặc HTTP hạn chế truy cập; không tự phát lại POST đăng nhập.
 - Thêm ngân sách giữa các thao tác một lượt quét (`IUH_CYCLE_BUDGET`, mặc định 120 giây), giới hạn timeout thao tác còn lại. Đây không phải hard deadline cho DNS/luồng dữ liệu chảy chậm; timeout của Requests là timeout không nhận dữ liệu.
-- Đang viết kiểm thử mất mạng, server chậm, lỗi máy chủ, dữ liệu cũ không mất và phục hồi gửi tin. Chưa khẳng định lỗi mạng production hết. Đã đề nghị kết nối Render để có quyền đọc log/triển khai trên runtime thực tế.
+- `tools/check_iuh_resilience.py`: 13/13 kiểm thử đạt, kết nối thật chỉ tới server loopback. Phủ mất mạng rồi phục hồi, mất mạng dai dẳng dừng đúng giới hạn, ngắt kết nối, HTTP 503, TLS lỗi, HTTP 403/429 dừng ngay, hết ngân sách, POST timeout không phát lại, server phản hồi chậm thật, heartbeat/Telegram tiếp tục khi scan chậm, dữ liệu và hàng gửi không mất qua gián đoạn.
+- Worker quét IUH trong thread riêng; giãn lịch thất bại từ 120 giây tới khoảng 15 phút và trở lại chu kỳ thường sau khi thành công. `/api/status` thêm số lỗi liên tiếp và lịch quét tiếp theo. Chưa tách lease gửi tin khỏi lease quét.
+- Smoke/collector/simulate hiện có đều đạt. Đọc IUH thật bằng tài khoản worker 3/3 lượt thành công (2,1; 2,4; 1,1 giây), thấy 2 bài. Không gửi tin thật.
+- Đọc trạng thái Render thật vẫn `ConnectTimeout`, `fetch_events`, `events=0`, `seen=0`, 7 Email + 1 Telegram đang bật. Bản sửa chưa deploy tại thời điểm kiểm tra. Đã đề nghị kết nối Render để đọc log/triển khai, chưa có quyền quản trị Render hoặc xác nhận kết nối plugin; chưa khẳng định lỗi mạng production hết.
 
 ## 03/01/2027: hướng xử lý lâu dài lỗi mạng
 
