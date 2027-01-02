@@ -4,11 +4,11 @@
   "rewrites": [
     {
       "source": "/",
-      "destination": "https://webnoticeiuh.onrender.com/"
+      "destination": "https://webnoticeiuh-prod.onrender.com/"
     },
     {
       "source": "/(.*)",
-      "destination": "https://webnoticeiuh.onrender.com/$1"
+      "destination": "https://webnoticeiuh-prod.onrender.com/$1"
     }
   ]
 }
