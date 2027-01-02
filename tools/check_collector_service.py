@@ -83,7 +83,7 @@ class HostedCollectorChecks(unittest.TestCase):
                 collector.stop.set()
 
         output = io.StringIO()
-        with patch("tools.collector_service.requests.Session"), patch.object(collector, "collect_once", side_effect=[requests.ConnectTimeout("private-token-in-url"), 2]), patch.object(collector.stop, "wait", side_effect=wait), contextlib.redirect_stdout(output):
+        with patch("tools.collector_service.requests.Session"), patch.object(collector, "collect_once", side_effect=[requests.ConnectTimeout("private-token-in-url"), 2]), patch.object(collector.wake, "wait", side_effect=wait), contextlib.redirect_stdout(output):
             collector.run()
         self.assertEqual(waits[0], 120)
         self.assertLessEqual(waits[1], 60)
@@ -110,6 +110,11 @@ class HostedCollectorChecks(unittest.TestCase):
                     self.assertFalse(status.json()["ok"])
                     self.assertNotIn(CONFIG["IUH_PASSWORD"], status.text)
                     self.assertNotIn(CONFIG["CRON_SECRET"], status.text)
+                    self.assertEqual(client.post(base + "/api/tick", timeout=2).status_code, 403)
+                    self.assertFalse(collector.wake.is_set())
+                    requested = client.post(base + "/api/tick", headers={"X-Cron-Secret": CONFIG["CRON_SECRET"]}, timeout=2)
+                    self.assertEqual(requested.status_code, 202)
+                    self.assertTrue(collector.wake.is_set())
                     self.assertEqual(client.get(base + "/unknown", timeout=2).status_code, 404)
                     collector.thread.is_alive.return_value = False
                     self.assertEqual(client.get(base + "/health", timeout=2).status_code, 503)

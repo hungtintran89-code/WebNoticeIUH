@@ -41,10 +41,12 @@ Ngày 03/01/2027 (+07), runtime Singapore phân giải `doantn.iuh.edu.vn` thàn
 Có thể giữ web/Supabase/Email/Telegram ở service hiện tại và chạy bộ quét trên Render Oregon:
 
 - Build Command: `pip install -r requirements.txt`.
+- Dùng `.python-version` trong repo để chọn Python 3.13, đồng bộ CI và wheel của NumPy/ONNX; không để service mới tự chọn Python mặc định khác.
 - Start Command: `python -u tools/collector_service.py`.
 - Health Check Path: `/health`. Endpoint này chỉ kiểm tra luồng còn sống; `/api/status` có `X-Cron-Secret` mới cho biết lần đọc/đẩy dữ liệu thành công.
 - Service quét chỉ nhận `IUH_USERNAME`, `IUH_PASSWORD`, `CRON_SECRET` trùng backend, `WATCH_URL=https://webnoticeiuh.onrender.com`, `POLL_SECONDS=60`. Không cần khóa mã hóa, URL Supabase, Brevo hoặc Telegram.
 - Backend đặt `IUH_SCAN_MODE=collector`, `IUH_COLLECTOR_URL` là HTTPS origin của service quét. Worker kiểm tra health bộ quét mỗi 5 phút trong thread riêng; bộ quét đẩy snapshot mỗi phút. API ingestion hiện có lưu dữ liệu và gửi thông báo, giữ quy tắc lần đầu chỉ tạo mốc.
+- `POST /api/tick` có khóa trên backend chuyển yêu cầu sang collector và trả HTTP 202 `requested`; theo dõi `last_success` để biết lượt đọc đã hoàn tất. Không chạy lại đường mạng Singapore khi đang ở chế độ collector.
 - Bộ quét giữ cookie IUH trong bộ nhớ, có ngân sách mỗi lượt, backoff khi lỗi và cooldown đăng nhập. Dùng Session riêng cho IUH và backend, không gửi khóa ingestion theo redirect. Không tự gửi bù bài cũ.
 
 Hai web service Free dùng chung hạn mức giờ của workspace. Ping/health không tạo SLA và không bỏ được giới hạn giờ miễn phí. Cần dự trù compute trả phí hoặc chuyển toàn bộ backend sang Oregon với cấu hình production đầy đủ để tránh chạy hai instance; không mua gói khi chưa được người dùng đồng ý.

@@ -7,6 +7,7 @@ import time
 from functools import wraps
 from urllib.parse import urlparse
 
+import requests
 from dotenv import load_dotenv
 from flask import Flask, abort, flash, redirect, render_template, request, session, url_for, jsonify
 
@@ -134,6 +135,19 @@ def require_cron_secret():
 @app.post("/api/tick")
 def scheduled_tick():
     require_cron_secret()
+    if os.getenv("IUH_SCAN_MODE", "direct").strip().lower() == "collector":
+        collector_url = os.getenv("IUH_COLLECTOR_URL", "").rstrip("/")
+        target = urlparse(collector_url)
+        if (target.scheme != "https" or not target.hostname or target.username or target.password
+                or target.query or target.fragment or target.path not in {"", "/"}):
+            return jsonify({"ok": False, "status": "collector_not_configured"}), 503
+        try:
+            with requests.post(collector_url + "/api/tick", headers={"X-Cron-Secret": os.environ["CRON_SECRET"]}, timeout=(5, 10), allow_redirects=False) as response:
+                if response.status_code == 202:
+                    return jsonify({"ok": True, "status": "requested"}), 202
+        except requests.RequestException:
+            pass
+        return jsonify({"ok": False, "status": "collector_unavailable"}), 503
     result = tick()
     return jsonify(result), (200 if result["ok"] else 503)
 
