@@ -1,5 +1,11 @@
 # Tiến độ — IUH Watch
 
+## 03/01/2027: kiểm thử mạng xấu và khả năng phục hồi (đang làm)
+
+- Sửa GET: thử lại có giới hạn khi ngắt kết nối hoặc HTTP 502/503/504, dừng ngay khi lỗi TLS hoặc HTTP hạn chế truy cập; không tự phát lại POST đăng nhập.
+- Thêm ngân sách giữa các thao tác một lượt quét (`IUH_CYCLE_BUDGET`, mặc định 120 giây), giới hạn timeout thao tác còn lại. Đây không phải hard deadline cho DNS/luồng dữ liệu chảy chậm; timeout của Requests là timeout không nhận dữ liệu.
+- Đang viết kiểm thử mất mạng, server chậm, lỗi máy chủ, dữ liệu cũ không mất và phục hồi gửi tin. Chưa khẳng định lỗi mạng production hết. Đã đề nghị kết nối Render để có quyền đọc log/triển khai trên runtime thực tế.
+
 ## 03/01/2027: hướng xử lý lâu dài lỗi mạng
 
 - Theo yêu cầu không phụ thuộc máy local, thêm `NETWORK_RECOVERY.md`: kiểm tra DNS/TCP/TLS/HTTP ngay trên runtime Render, nhờ hỗ trợ xử lý đường mạng nếu lỗi, rồi chọn backend luôn bật. Nâng compute tránh ngủ nhưng không bảo đảm chữa lỗi kết nối tới IUH.
