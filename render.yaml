@@ -27,6 +27,8 @@ services:
         sync: false
       - key: AUTO_WATCHER
         value: "1"
+      - key: IUH_SCAN_MODE
+        sync: false
       - key: IUH_CONNECT_TIMEOUT
         value: "12"
       - key: IUH_READ_TIMEOUT

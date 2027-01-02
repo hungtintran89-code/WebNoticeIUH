@@ -42,3 +42,5 @@ jobs:
         run: python tools/check_repository.py
       - name: Load OCR models and check public subscription page
         run: python tools/smoke_check.py
+      - name: Check collector authentication, missed notice backfill and fanout
+        run: python tools/check_collector.py

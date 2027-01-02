@@ -59,7 +59,10 @@ def run_loop():
             enabled = bool(config.get("username") and config.get("password"))
             if enabled and state.get("notifications_enabled") != "1":
                 store.set_monitoring(True)
-            if manual or (enabled and now >= next_due):
+            # A reachable collector can feed snapshots while this worker still
+            # polls Telegram and retries Email/Telegram deliveries on Render.
+            direct_scan = os.getenv("IUH_SCAN_MODE", "direct").strip().lower() != "collector"
+            if manual or (enabled and direct_scan and now >= next_due):
                 if manual:
                     store.put("manual_check_requested", "0")
                 result = tick(manual=manual)
