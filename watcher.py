@@ -55,16 +55,40 @@ def http_timeout():
     )
 
 
+class IuhCycleTimeout(requests.exceptions.Timeout):
+    """The scan exhausted its budget between HTTP operations."""
+
+
+def request_timeout(session):
+    deadline = getattr(session, "_iuh_deadline", None)
+    if not isinstance(deadline, (int, float)):
+        return http_timeout()
+    remaining = deadline - time.monotonic()
+    if remaining <= 0:
+        raise IuhCycleTimeout()
+    # Socket timeouts limit inactivity. Budget checks between operations also
+    # prevent a long sequence of login/image/retry requests from running forever.
+    return tuple(min(value, max(0.01, remaining / 2)) for value in http_timeout())
+
+
 def get_page(session, url):
-    """Retry read-only IUH requests after transient connect or read timeouts."""
+    """Retry bounded, read-only requests; never retry access restrictions."""
     attempts = bounded_int("IUH_GET_ATTEMPTS", 2, 1, 3)
     for attempt in range(attempts):
         try:
-            return session.get(url, timeout=http_timeout())
-        except requests.exceptions.Timeout:
+            response = session.get(url, timeout=request_timeout(session))
+            if response.status_code in {502, 503, 504} and attempt < attempts - 1:
+                response.close()
+            else:
+                response.raise_for_status()
+                return response
+        except (IuhCycleTimeout, requests.exceptions.SSLError):
+            raise
+        except (requests.exceptions.Timeout, requests.exceptions.ConnectionError):
             if attempt == attempts - 1:
                 raise
-            time.sleep(min(4, 2 ** attempt))
+        request_timeout(session)
+        time.sleep(min(4, 2 ** attempt))
 
 
 def logged_in(response):
@@ -93,13 +117,15 @@ def login(session, username, password, max_attempts=3, max_captcha_images=20):
         for _ in range(max_captcha_images):
             captcha = get_page(session, CAPTCHA)
             captcha.raise_for_status()
+            request_timeout(session)
             code = recognize_captcha(captcha.content)
             if code:
                 break
         else:
             raise RuntimeError("IUH_CAPTCHA_UNREADABLE")
         fields.update({"mssv": username, "password": password, "security_code": code, "btLogin": "Đăng nhập"})
-        session.post(LOGIN, data=fields, timeout=http_timeout()).raise_for_status()
+        # Do not automatically replay login POSTs after a transport failure.
+        session.post(LOGIN, data=fields, timeout=request_timeout(session)).raise_for_status()
         response = get_page(session, EVENTS)
         if logged_in(response):
             return response
@@ -366,6 +392,7 @@ def _tick(store=None, manual=False, owner=None):
     session = None
     try:
         session = requests.Session()
+        session._iuh_deadline = time.monotonic() + bounded_int("IUH_CYCLE_BUDGET", 120, 30, 300)
         session.headers.update({"User-Agent": "Mozilla/5.0 IUH-activity-watcher/1.0"})
         saved_cookies = store.get("cookies")
         if saved_cookies:
@@ -421,6 +448,8 @@ def _tick(store=None, manual=False, owner=None):
             "TELEGRAM_SEND_FAILED",
         }
         error = str(exc) if str(exc) in allowed else type(exc).__name__
+        if isinstance(exc, requests.exceptions.HTTPError) and exc.response is not None:
+            error = f"IUH_HTTP_{exc.response.status_code}"
         store.put_many({"last_error": error, "last_error_phase": phase})
         return {"ok": False, "status": error}
     finally:

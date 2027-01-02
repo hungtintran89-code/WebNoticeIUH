@@ -38,7 +38,7 @@ class FakeSession:
         self.cookies = RequestsCookieJar()
 
     def get(self, _url, timeout=None):
-        return SimpleNamespace(status_code=200, url=self.events_url, text=self.html)
+        return SimpleNamespace(status_code=200, url=self.events_url, text=self.html, raise_for_status=lambda: None)
 
     def close(self):
         pass
