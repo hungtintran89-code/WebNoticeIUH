@@ -1,5 +1,14 @@
 # Tiến độ — IUH Watch
 
+## 03/01/2027: xác định khác biệt mạng giữa hai vùng Render
+
+- Anh đã cho phép tiếp tục sửa/test/deploy tới khi Render đọc được dữ liệu; dùng `My Workspace` và service `WebNoticeIUH` (`srv-dcqskb59el5s73a2jq1g`). Đã đọc được service, deploy, biến môi trường theo tên và Logs qua plugin.
+- Production ban đầu chạy `568779f`, vùng Singapore, Free. PR #12 đã qua CI commit `d1d71a5`, chuyển ready và merge thành `cd33059`; Render deploy `dep-dcsjoruc6qcc73bf8r5g` đã live lúc `2027-01-02T18:06:44Z`.
+- Probe runtime Singapore lúc `18:06:40Z`: DNS đúng `171.242.12.14`, nhưng TCP 443 timeout sau 10,06 giây; chưa tới TLS hay đăng nhập. Đây là bằng chứng lỗi đường mạng, không phải OCR. Chưa kết luận có chặn truy cập chủ động.
+- Tạo service chẩn đoán Free không secret `iuh-network-probe-oregon` (`srv-dcsjpsivcj2c73adtbm0`), tắt auto-deploy. Oregon đạt DNS/TCP/TLS/HTTP 200 cả 3 lượt lúc `18:08:18Z`, `18:08:25Z`, `18:08:31Z` (1,62; 1,42; 1,47 giây), cùng IP IUH. Cần suspend service này sau kiểm tra để tiết kiệm giờ Free.
+- Nhánh tiếp nối `fix/render-oregon-collector`: thêm service runner chỉ nhận tài khoản IUH + khóa ingestion, giữ Session riêng, ngân sách/backoff/cooldown, health và status có khóa; backend có health thread riêng cho collector. Web, dữ liệu Supabase, khóa gửi Email/Telegram vẫn ở service hiện tại; không phụ thuộc máy local.
+- Kiểm thử local: hosted collector 7/7; mạng xấu 13/13; smoke, collector và simulate đều đạt, chỉ dùng HTTP loopback/bộ gửi giả. Chưa khẳng định đã đăng nhập/lưu dữ liệu thật từ Oregon cho tới khi deploy runner và đối chiếu trạng thái.
+
 ## 03/01/2027 01:55–02:00 (+07): kết nối Render và kiểm tra lại timeout
 
 - Plugin Render đã truy cập được: `list_workspaces` trả về một workspace `My Workspace`. Đã gửi câu hỏi xác nhận workspace theo hướng dẫn tham số của công cụ Render; đang chờ trả lời trước khi đọc danh sách service/log. Chưa thay đổi cấu hình hoặc deploy.

@@ -33,6 +33,24 @@ def wake():
     _wake.set()
 
 
+def check_collector_health(url):
+    """Wake a hosted collector without holding a scan or delivery lease."""
+    from urllib.parse import urlparse
+
+    import requests
+
+    parsed = urlparse(url)
+    if (parsed.scheme != "https" or not parsed.hostname or parsed.username or parsed.password
+            or parsed.query or parsed.fragment or parsed.path not in {"", "/"}):
+        print({"component": "collector_health", "ok": False, "error": "INVALID_COLLECTOR_URL"}, flush=True)
+        return
+    try:
+        with requests.get(url.rstrip("/") + "/health", timeout=(5, 10), allow_redirects=False) as response:
+            print({"component": "collector_health", "ok": response.status_code == 200}, flush=True)
+    except Exception as exc:
+        print({"component": "collector_health", "ok": False, "error": type(exc).__name__}, flush=True)
+
+
 def run_loop():
     from configuration import get_config
     from store import Store
@@ -45,6 +63,8 @@ def run_loop():
     last_bot_poll = 0
     last_delivery_poll = 0
     scan_thread = None
+    collector_health_thread = None
+    last_collector_health = None
     results = queue.SimpleQueue()
     failures = 0
 
@@ -90,6 +110,12 @@ def run_loop():
             # A reachable collector can feed snapshots while this worker still
             # polls Telegram and retries Email/Telegram deliveries on Render.
             direct_scan = os.getenv("IUH_SCAN_MODE", "direct").strip().lower() != "collector"
+            collector_url = os.getenv("IUH_COLLECTOR_URL", "").strip()
+            if not direct_scan and collector_url and (last_collector_health is None or time.monotonic() - last_collector_health >= 300):
+                if collector_health_thread is None or not collector_health_thread.is_alive():
+                    last_collector_health = time.monotonic()
+                    collector_health_thread = threading.Thread(target=check_collector_health, args=(collector_url,), name="collector-health", daemon=True)
+                    collector_health_thread.start()
             scanning = scan_thread is not None and scan_thread.is_alive()
             if not scanning and (manual or (enabled and direct_scan and time.monotonic() >= next_due)):
                 if manual:
