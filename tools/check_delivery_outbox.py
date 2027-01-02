@@ -192,6 +192,15 @@ class OutboxChecks(unittest.TestCase):
         self.assertEqual(self.send()["sent"], 0)
         self.assertEqual(self.counts("deliveries"), 2)
 
+    def test_reconciliation_does_not_falsely_advance_last_delivery_time(self):
+        self.snapshot()
+        with patch("store.utc_now", return_value="2027-01-03T01:00:00+00:00"):
+            self.send()
+        with patch("store.utc_now", return_value="2027-01-03T02:00:00+00:00"):
+            self.store.set_subscriber("email", "one@example.test", False)
+            self.store.notification_sent("notice-1")
+        self.assertEqual(self.store.get("last_notification"), "2027-01-03T01:00:00+00:00")
+
     def test_legacy_baseline_and_premature_sent_markers_are_recovered_once(self):
         self.snapshot([item("legacy-partial"), item("legacy-baseline")])
         with self.store.connect() as db:

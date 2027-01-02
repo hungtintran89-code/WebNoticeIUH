@@ -305,8 +305,6 @@ class Store:
             return
         status = "queued" if counts.get("pending", 0) else "sent" if counts.get("sent", 0) else "cancelled"
         db.execute(self.sql("UPDATE notification_outbox SET status=%s,sent_at=CASE WHEN %s='sent' THEN COALESCE(sent_at,%s) ELSE NULL END WHERE event_key=%s AND status IN ('queued','sent')"), (status, status, utc_now(), key))
-        if status == "sent":
-            self._put(db, "last_notification", utc_now())
 
     def event_notification_summary(self, limit=50):
         with self.connect() as db:
@@ -443,7 +441,9 @@ class Store:
     def complete_delivery(self, key, channel, address, successful, attempts):
         with self.connect() as db:
             if successful:
-                db.execute(self.sql("UPDATE deliveries SET status='sent' WHERE event_key=%s AND channel=%s AND address=%s AND status='pending'"), (key, channel, address))
+                changed = db.execute(self.sql("UPDATE deliveries SET status='sent' WHERE event_key=%s AND channel=%s AND address=%s AND status='pending'"), (key, channel, address)).rowcount
+                if changed:
+                    self._put(db, "last_notification", utc_now())
             else:
                 db.execute(self.sql("UPDATE deliveries SET attempts=attempts+1,next_attempt=%s WHERE event_key=%s AND channel=%s AND address=%s AND status='pending'"), (time.time() + min(3600, 30 * 2 ** min(attempts, 7)), key, channel, address))
             self._refresh_notification(db, key)
