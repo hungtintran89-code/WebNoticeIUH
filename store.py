@@ -264,6 +264,21 @@ class Store:
             ).fetchall()
         return [{"key": row[0], "item": json.loads(row[1]), "attempts": row[2]} for row in rows]
 
+    def queue_existing_event_once(self, key):
+        """Backfill one known IUH event without ever reopening a sent notice."""
+        with self.connect() as db:
+            self._lock_configuration(db)
+            if self._get(db, "notifications_enabled", "0") != "1":
+                return False
+            row = db.execute(self.sql("SELECT payload FROM events WHERE key=%s AND active=1"), (key,)).fetchone()
+            if row is None:
+                return False
+            cursor = db.execute(
+                self.sql("INSERT INTO notification_outbox(event_key,payload,status,attempts,next_attempt) VALUES (%s,%s,'pending',0,0) ON CONFLICT(event_key) DO NOTHING"),
+                (key, row[0]),
+            )
+            return cursor.rowcount == 1
+
     def notification_sent(self, key, message_id=""):
         with self.connect() as db:
             db.execute(
