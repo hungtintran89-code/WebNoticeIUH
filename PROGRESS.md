@@ -1,5 +1,15 @@
 # Tiến độ — IUH Watch
 
+## 03/01/2027: điều tra bài mới không được gửi
+
+- Trên Render, `/api/status` cho thấy worker còn heartbeat, 7 Email và 1 Telegram đang bật, nhưng `last_success` trống, `events=0`, `seen=0`, lỗi `ConnectTimeout` tại `fetch_events`. Gọi `/api/tick` thật trả HTTP 503 `ConnectTimeout`; không có hàng gửi nào được tạo từ hoạt động IUH.
+- Máy local dùng tài khoản worker đã được cấp đăng nhập IUH thành công, đọc 2 hoạt động và thấy bài mới `#myModal_4509`. Vậy lỗi nằm ở kết nối từ Render tới IUH, trước CAPTCHA/OCR. `/health` và cron ping chỉ chứng minh web sống.
+- Phát hiện thêm: lần quét thành công đầu tiên tạo mốc và không gửi các bài có sẵn; nếu chỉ sửa mạng mà không chọn bài bù, hoạt động mới đã xuất hiện trong thời gian gián đoạn sẽ bị bỏ lỡ.
+- Nhánh `fix/remote-iuh-collector`: thêm API snapshot có `X-Cron-Secret`, công cụ `tools/collect_iuh.py` chạy trên máy truy cập được IUH, và bù một key đã thấy trên trang đúng một lần. Worker Render có `IUH_SCAN_MODE=collector` để vẫn xử lý Telegram/gửi tin nhưng bỏ quét IUH trực tiếp. Không đổi sơ đồ người đăng ký Supabase.
+- Kiểm thử offline `tools/check_collector.py` đạt: chặn thiếu khóa/link ngoài, tạo mốc, gửi bù một lần cho Email + Telegram giả, gửi bài mới kế tiếp và lưu `events`/`seen`/`deliveries`. `tools/smoke_check.py` và `tools/simulate_activity.py` đạt. Công cụ mới đọc IUH thật ở chế độ xem trước, thấy đúng 2 bài; chưa đẩy snapshot hay gửi tin thật vì Render chưa triển khai API mới.
+- Bộ `tools/run_tests.py` cũ hiện có 7 failures, 23 errors do nhiều kiểm thử còn dựa vào giao diện/admin và cách lưu cũ; không phải cổng CI hiện tại. Cần dọn sau, không dùng kết quả đó để khẳng định luồng mới lỗi.
+- Việc còn lại: push nhánh, CI, triển khai vào Render, đặt `IUH_SCAN_MODE=collector`, chạy lệnh bù key một lần và chạy collector định kỳ trên máy truy cập được IUH; sau đó đối chiếu `/api/status` và tin nhận thực tế.
+
 ## 01/01/2027: viết lại README cho người dùng và người triển khai
 
 - Đọc lại Flask routes, worker, Telegram/Email, database, `render.yaml`, `vercel/vercel.json` và CI; tham khảo bố cục README của Uptime Kuma và changedetection.io rồi viết nội dung riêng cho IUH Watch.

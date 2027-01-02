@@ -77,6 +77,33 @@ Các biến và giá trị mặc định khác nằm trong [`.env.example`](.env
 
 Với Render Free, nếu dịch vụ ngủ khi không có truy cập thì worker cũng dừng. Có thể cho cron bên ngoài gọi `HEAD` hoặc `GET https://webnoticeiuh.onrender.com/health` mỗi 10 phút để giữ web thức. `/health` **không tự quét IUH**; worker thực hiện việc quét khi tiến trình đang chạy. `POLL_SECONDS` (mặc định 60) điều khiển khoảng cách giữa các lượt quét. Workflow [`.github/workflows/tick.yml`](.github/workflows/tick.yml) chỉ chạy khi bấm thủ công, không phải lịch quét nền.
 
+### Khi Render không kết nối được cổng IUH
+
+Nếu `/api/status` báo `last_error=ConnectTimeout`, `last_error_phase=fetch_events` nhưng máy của anh vào IUH được, có thể chạy bộ thu thập trên máy đó. Bộ thu thập **chỉ dùng tài khoản IUH và `CRON_SECRET`**; Render tiếp tục giữ Supabase, danh sách người đăng ký và khóa Email/Telegram. Không cần chuyển các khóa gửi tin sang máy thu thập.
+
+1. Triển khai nhánh có `POST /api/ingest-snapshot` lên Render. Trong Render đặt `IUH_SCAN_MODE=collector` và giữ `AUTO_WATCHER=1`. Worker Render sẽ tiếp tục nhận lệnh Telegram và gửi lại tin lỗi, nhưng không chiếm lượt kết nối IUH. Cron ping `/health` mỗi 10 phút vẫn cần để hạn chế Render Free ngủ.
+2. Trong `.env` trên máy truy cập được IUH, đặt `IUH_USERNAME`, `IUH_PASSWORD` và `CRON_SECRET` **trùng giá trị trên Render**. Xem trước dữ liệu thật mà chưa gửi tin:
+
+   ```powershell
+   .\.venv\Scripts\python.exe tools\collect_iuh.py
+   ```
+
+3. Nếu Supabase chưa có `events` và muốn gửi bù **chỉ bài mới đã xác nhận** một lần tới tất cả người đang bật, dùng đúng key hiện trên trang IUH. Ví dụ bài `#myModal_4509`:
+
+   ```powershell
+   .\.venv\Scripts\python.exe tools\collect_iuh.py --push --backfill-key '#myModal_4509' --confirm-backfill
+   ```
+
+   Lệnh này gửi tin **thật**. Server chỉ chấp nhận key có trong trang IUH vừa đọc và lưu trạng thái đã gửi để chạy lại không phát trùng. Nếu chỉ muốn tạo mốc mà chưa phát bài nào, dùng `--push` không kèm `--backfill-key`.
+
+4. Sau đó chạy liên tục:
+
+   ```powershell
+   .\.venv\Scripts\python.exe tools\collect_iuh.py --push --interval 60
+   ```
+
+   Giữ máy và tiến trình này hoạt động; nếu đóng terminal hoặc máy ngủ thì ngừng quét. Có thể dùng Windows Task Scheduler chạy lệnh này lúc đăng nhập và tự khởi động lại nếu thoát. Một máy chủ luôn bật có mạng truy cập được IUH sẽ ổn định hơn máy cá nhân. Xem `/api/status`: `last_success` phải cập nhật, `events`/`seen` tăng khi lưu, và `deliveries` phản ánh kết quả gửi. Không đưa `CRON_SECRET` vào URL hoặc Git.
+
 ## Kiểm tra và xử lý sự cố
 
 | Kiểm tra | Ý nghĩa |
@@ -96,11 +123,12 @@ Script này tạo SQLite tạm, trang IUH và người nhận giả; nó xác nh
 
 ```powershell
 .\.venv\Scripts\python.exe tools\smoke_check.py
+.\.venv\Scripts\python.exe tools\check_collector.py
 ```
 
 Quản trị viên có thể xem trước một đợt thử thật trên Render bằng `tools/send_test_broadcast.py --url https://webnoticeiuh.onrender.com`. Chỉ khi thêm `--send`, công cụ mới gửi một tin ghi rõ **[THỬ NGHIỆM]** tới mọi người đang bật nhận; `CRON_SECRET` local phải trùng Render. Server giới hạn một đợt mỗi giờ. Tin thử nằm trong `deliveries`, **không** tạo hoạt động IUH trong `events` hoặc `seen`.
 
-CI trong [`.github/workflows/ci.yml`](.github/workflows/ci.yml) chạy một job `ci` trên PR vào `main`, push lên `main` và khi chạy thủ công. CI kiểm tra repository, nạp OCR và chạy smoke check offline; CI không dùng tài khoản IUH hoặc gửi thông báo thật.
+CI trong [`.github/workflows/ci.yml`](.github/workflows/ci.yml) chạy một job `ci` trên PR vào `main`, push lên `main` và khi chạy thủ công. CI kiểm tra repository, nạp OCR, smoke check và luồng collector offline; CI không dùng tài khoản IUH hoặc gửi thông báo thật.
 
 ## Dữ liệu và giới hạn
 
