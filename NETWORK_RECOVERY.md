@@ -12,7 +12,9 @@ Nếu có Shell:
 python tools/diagnose_iuh_network.py --runs 3
 ```
 
-Render Free không có Shell. Có thể tạm đặt Start Command thành lệnh sau rồi deploy và đọc Logs:
+Render Free không có Shell. Nếu dùng `gunicorn.conf.py` trong repo (Gunicorn mặc định tự nạp file này), có thể đặt `IUH_NETWORK_DIAGNOSTICS=1` trên Render rồi deploy. Mỗi worker khởi động sẽ chạy một probe trong thread riêng và ghi JSON có `component=iuh_network` vào runtime Logs, không chặn web khởi động. Bỏ biến hoặc đặt `0` để tắt ở lần deploy tiếp theo. Không cần đổi Start Command trong cách này.
+
+Một cách khác là tạm đặt Start Command thành lệnh sau rồi deploy và đọc Logs:
 
 ```sh
 python tools/diagnose_iuh_network.py && gunicorn -c gunicorn.conf.py --bind 0.0.0.0:$PORT app:app

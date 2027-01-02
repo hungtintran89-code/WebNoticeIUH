@@ -43,6 +43,11 @@ def probe():
     return result
 
 
+def log_probe():
+    """Emit one secret-free runtime probe without blocking Gunicorn startup."""
+    print(json.dumps({"component": "iuh_network", **probe()}), flush=True)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--runs", type=int, choices=range(1, 4), default=1)
