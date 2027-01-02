@@ -59,18 +59,18 @@ def main():
             with patch("watcher.send_email") as email, patch("watcher.telegram_send") as telegram:
                 payload = {"items": [old, missed], "backfill_key": missed["key"], "confirm": "BACKFILL_ONE_IUH_EVENT"}
                 initial = client.post(endpoint, json=payload, headers=headers)
-                if initial.status_code != 200 or initial.json["status"] != "baseline" or not initial.json["backfill_queued"]:
+                if initial.status_code != 200 or initial.json["status"] != "baseline" or initial.json["backfill_queued"]:
                     raise RuntimeError(f"Initial snapshot and backfill failed: {initial.json}")
-                if email.call_count != 1 or telegram.call_count != 1:
-                    raise RuntimeError("Backfill did not reach every enabled recipient exactly once")
+                if email.call_count != 2 or telegram.call_count != 2:
+                    raise RuntimeError("Initial snapshot did not reach every enabled recipient exactly once")
                 repeated = client.post(endpoint, json=payload, headers=headers)
-                if repeated.status_code != 200 or repeated.json["backfill_queued"] or email.call_count != 1 or telegram.call_count != 1:
+                if repeated.status_code != 200 or repeated.json["backfill_queued"] or email.call_count != 2 or telegram.call_count != 2:
                     raise RuntimeError("Repeated backfill sent duplicate notices")
                 next_scan = client.post(endpoint, json={"items": [old, missed, future]}, headers=headers)
-                if next_scan.status_code != 200 or next_scan.json["new_queued"] != 1 or email.call_count != 2 or telegram.call_count != 2:
+                if next_scan.status_code != 200 or next_scan.json["new_queued"] != 1 or email.call_count != 3 or telegram.call_count != 3:
                     raise RuntimeError("Subsequent new activity was not delivered to every subscriber")
             status = client.get("/api/status", headers=headers)
-            if status.json["events"] != 3 or status.json["seen"] != 3 or status.json["deliveries"] != {"sent": 4}:
+            if status.json["events"] != 3 or status.json["seen"] != 3 or status.json["deliveries"] != {"sent": 6} or status.json["notification_outbox"] != {"sent": 3}:
                 raise RuntimeError(f"Collector did not persist event and delivery state: {status.json}")
             with patch.dict(os.environ, {"IUH_SCAN_MODE": "collector", "IUH_COLLECTOR_URL": "https://collector.example"}), patch("app.requests.post") as post, patch("app.tick") as direct:
                 post.return_value.__enter__.return_value.status_code = 202

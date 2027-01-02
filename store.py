@@ -66,6 +66,23 @@ class Store:
                     self.sql("INSERT INTO settings(key,value) VALUES (%s,%s) ON CONFLICT(key) DO NOTHING"),
                     (key, value),
                 )
+            if self._get(db, "notification_queue_version") != "2":
+                self._lock_configuration(db)
+                if self._get(db, "notification_queue_version") != "2":
+                    # Recover stored notices skipped by the old first-scan rule.
+                    # Existing per-recipient receipts remain the source of truth.
+                    missing = db.execute("SELECT e.key,e.payload FROM events e LEFT JOIN notification_outbox n ON n.event_key=e.key WHERE n.event_key IS NULL").fetchall()
+                    for event_key, payload in missing:
+                        recovered = {**json.loads(payload), "is_backfill": True}
+                        db.execute(self.sql("INSERT INTO notification_outbox(event_key,payload,status,attempts,next_attempt) VALUES (%s,%s,'pending',0,0) ON CONFLICT(event_key) DO NOTHING"), (event_key, json.dumps(recovered, ensure_ascii=False)))
+                    db.execute("UPDATE notification_outbox SET status='pending',sent_at=NULL WHERE status IN ('sent','ignored') AND NOT EXISTS (SELECT 1 FROM deliveries d WHERE d.event_key=notification_outbox.event_key)")
+                    db.execute("UPDATE notification_outbox SET status='queued' WHERE status IN ('sent','ignored') AND EXISTS (SELECT 1 FROM deliveries d WHERE d.event_key=notification_outbox.event_key)")
+                    keys = db.execute("SELECT event_key FROM notification_outbox WHERE status='queued'").fetchall()
+                    for (event_key,) in keys:
+                        self._refresh_notification(db, event_key)
+                    view = "event_delivery_status AS SELECT e.key,e.first_seen,e.last_seen,COALESCE(n.status,'pending') AS notification_status,CASE WHEN n.status='sent' THEN TRUE ELSE FALSE END AS sent FROM events e LEFT JOIN notification_outbox n ON n.event_key=e.key"
+                    db.execute(("CREATE OR REPLACE VIEW " if self.pg else "CREATE VIEW IF NOT EXISTS ") + view)
+                    self._put(db, "notification_queue_version", "2")
             # Keep the recipient that was linked in the original one-chat setup.
             legacy = self._get(db, "config")
             if legacy:
@@ -130,8 +147,8 @@ class Store:
                 "telegram_tested_at": "",
             }.items():
                 self._put(db, key, value)
-            db.execute("UPDATE notification_outbox SET status='ignored' WHERE status='pending'")
             if account_changed:
+                db.execute("UPDATE deliveries SET status='cancelled' WHERE status='pending'")
                 db.execute("DELETE FROM seen")
                 db.execute("DELETE FROM events")
                 db.execute("DELETE FROM notification_outbox")
@@ -153,7 +170,6 @@ class Store:
             self._put(db, "config_generation", int(self._get(db, "config_generation", "0")) + 1)
             self._put(db, "last_error", "")
             self._put(db, "last_error_phase", "")
-            db.execute("UPDATE notification_outbox SET status='ignored' WHERE status='pending'")
             return True
 
     def acquire_lease(self, owner, ttl=300):
@@ -231,14 +247,13 @@ class Store:
                         ),
                         (item["key"], item["title"], now),
                     )
-                    if enabled and baseline:
-                        cursor = db.execute(
-                            self.sql(
-                                "INSERT INTO notification_outbox(event_key,payload,status,attempts,next_attempt) VALUES (%s,%s,'pending',0,0) ON CONFLICT(event_key) DO NOTHING"
-                            ),
-                            (item["key"], payload),
-                        )
-                        queued += cursor.rowcount
+                # Save the notice and its durable job in this same transaction,
+                # including the first scan and previously seen unqueued notices.
+                cursor = db.execute(
+                    self.sql("INSERT INTO notification_outbox(event_key,payload,status,attempts,next_attempt) VALUES (%s,%s,'pending',0,0) ON CONFLICT(event_key) DO NOTHING"),
+                    (item["key"], payload),
+                )
+                queued += cursor.rowcount
             if enabled:
                 self._put(db, "baseline", "1")
             self._put(
@@ -280,14 +295,25 @@ class Store:
             return cursor.rowcount == 1
 
     def notification_sent(self, key, message_id=""):
+        """Compatibility entry point: fanout alone never means delivered."""
         with self.connect() as db:
-            db.execute(
-                self.sql(
-                    "UPDATE notification_outbox SET status='sent',sent_at=%s,message_id=%s WHERE event_key=%s AND status='pending'"
-                ),
-                (utc_now(), str(message_id), key),
-            )
-            self._put(db, "last_notification", utc_now())
+            self._refresh_notification(db, key)
+
+    def _refresh_notification(self, db, key):
+        counts = dict(db.execute(self.sql("SELECT status,COUNT(*) FROM deliveries WHERE event_key=%s GROUP BY status"), (key,)).fetchall())
+        if not counts:
+            return
+        status = "queued" if counts.get("pending", 0) else "sent" if counts.get("sent", 0) else "cancelled"
+        db.execute(self.sql("UPDATE notification_outbox SET status=%s,sent_at=CASE WHEN %s='sent' THEN COALESCE(sent_at,%s) ELSE NULL END WHERE event_key=%s AND status IN ('queued','sent')"), (status, status, utc_now(), key))
+
+    def event_notification_summary(self, limit=50):
+        with self.connect() as db:
+            rows = db.execute(self.sql("SELECT e.key,e.payload,n.status FROM events e LEFT JOIN notification_outbox n ON n.event_key=e.key ORDER BY e.first_seen DESC,e.key LIMIT %s"), (max(1, min(100, limit)),)).fetchall()
+            counts = db.execute("SELECT event_key,status,COUNT(*) FROM deliveries GROUP BY event_key,status").fetchall()
+        recipients = {}
+        for key, status, count in counts:
+            recipients.setdefault(key, {})[status] = count
+        return [{"key": key, "title": json.loads(payload).get("title", ""), "status": status or "pending", "sent": status == "sent", "deliveries": recipients.get(key, {})} for key, payload, status in rows]
 
     def notification_failed(self, key, attempts):
         with self.connect() as db:
@@ -327,6 +353,7 @@ class Store:
     def confirm_email_challenge(self, address, code):
         digest = hmac.new(os.environ["DATA_ENCRYPTION_KEY"].encode(), (address + ":" + code).encode(), hashlib.sha256).hexdigest()
         with self.connect() as db:
+            self._lock_configuration(db)
             row = db.execute(self.sql("SELECT digest,expires,attempts,action FROM email_challenges WHERE address=%s"), (address,)).fetchone()
             if not row or row[1] < time.time() or row[2] >= 5:
                 return None
@@ -338,20 +365,44 @@ class Store:
             db.execute(self.sql("INSERT INTO subscribers(channel,address,enabled,verified_at) VALUES ('email',%s,%s,%s) ON CONFLICT(channel,address) DO UPDATE SET enabled=excluded.enabled,verified_at=excluded.verified_at"), (address, int(enabled), utc_now()))
             if row[3] == "cancel":
                 db.execute(self.sql("UPDATE deliveries SET status='cancelled' WHERE channel='email' AND address=%s AND status='pending'"), (address,))
+                self._refresh_recipient_notifications(db, "email", address)
             return enabled
 
     def set_subscriber(self, channel, address, enabled):
         with self.connect() as db:
+            self._lock_configuration(db)
             db.execute(self.sql("INSERT INTO subscribers(channel,address,enabled,verified_at) VALUES (%s,%s,%s,%s) ON CONFLICT(channel,address) DO UPDATE SET enabled=excluded.enabled,verified_at=excluded.verified_at"), (channel, address, int(enabled), utc_now()))
             if not enabled:
                 db.execute(self.sql("UPDATE deliveries SET status='cancelled' WHERE channel=%s AND address=%s AND status='pending'"), (channel, address))
+                self._refresh_recipient_notifications(db, channel, address)
 
-    def queue_subscriber_deliveries(self, event_key, item):
+    def _refresh_recipient_notifications(self, db, channel, address):
+        keys = db.execute(self.sql("SELECT event_key FROM deliveries WHERE channel=%s AND address=%s"), (channel, address)).fetchall()
+        for (key,) in keys:
+            self._refresh_notification(db, key)
+
+    def queue_subscriber_deliveries(self, event_key, item, generation=None, owner=None):
         payload = json.dumps(item, ensure_ascii=False)
         with self.connect() as db:
+            self._lock_configuration(db)
+            if self._get(db, "notifications_enabled", "0") != "1":
+                return 0
+            if generation is not None and self._get(db, "config_generation", "0") != str(generation):
+                return 0
+            if owner and json.loads(self._get(db, "worker_lease", "{}")).get("owner") != owner:
+                return 0
+            notice = db.execute(self.sql("SELECT status FROM notification_outbox WHERE event_key=%s"), (event_key,)).fetchone()
+            if not notice or notice[0] != "pending":
+                return 0
             rows = db.execute("SELECT channel,address FROM subscribers WHERE enabled=1").fetchall()
+            if not rows:
+                db.execute(self.sql("UPDATE notification_outbox SET next_attempt=%s WHERE event_key=%s AND status='pending'"), (time.time() + 60, event_key))
+                return 0
             for channel, address in rows:
                 db.execute(self.sql("INSERT INTO deliveries(event_key,channel,address,payload,status) VALUES (%s,%s,%s,%s,'pending') ON CONFLICT(event_key,channel,address) DO NOTHING"), (event_key, channel, address, payload))
+            db.execute(self.sql("UPDATE notification_outbox SET status='queued' WHERE event_key=%s AND status='pending'"), (event_key,))
+            self._refresh_notification(db, event_key)
+            return len(rows)
 
     def due_deliveries(self, event_key=None):
         with self.connect() as db:
@@ -390,9 +441,12 @@ class Store:
     def complete_delivery(self, key, channel, address, successful, attempts):
         with self.connect() as db:
             if successful:
-                db.execute(self.sql("UPDATE deliveries SET status='sent' WHERE event_key=%s AND channel=%s AND address=%s AND status='pending'"), (key, channel, address))
+                changed = db.execute(self.sql("UPDATE deliveries SET status='sent' WHERE event_key=%s AND channel=%s AND address=%s AND status='pending'"), (key, channel, address)).rowcount
+                if changed:
+                    self._put(db, "last_notification", utc_now())
             else:
                 db.execute(self.sql("UPDATE deliveries SET attempts=attempts+1,next_attempt=%s WHERE event_key=%s AND channel=%s AND address=%s AND status='pending'"), (time.time() + min(3600, 30 * 2 ** min(attempts, 7)), key, channel, address))
+            self._refresh_notification(db, key)
 
     def finish_pairing(self, encrypted_config, generation, expected_pairing):
         with self.connect() as db:
@@ -412,7 +466,6 @@ class Store:
                 "telegram_tested_at": "",
             }.items():
                 self._put(db, key, value)
-            db.execute("UPDATE notification_outbox SET status='ignored' WHERE status='pending'")
             return True
 
     def update_pairing(self, expected, updated):

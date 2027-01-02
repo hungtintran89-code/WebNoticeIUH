@@ -209,9 +209,10 @@ def delivery_message(item):
             "[THỬ NGHIỆM] Đây là tin kiểm tra hệ thống IUH Watch. "
             "Không có hoạt động mới được tạo trên cổng IUH.",
         )
+    heading = "[GỬI BÙ] Hoạt động IUH đã được ghi nhận trước đó" if item.get("is_backfill") else "IUH có hoạt động mới"
     return (
-        "IUH có hoạt động mới",
-        f"IUH có hoạt động mới\n\n{item['title']}\n"
+        heading,
+        f"{heading}\n\n{item['title']}\n"
         f"Điểm: {item['points']} | Hạn đăng ký: {item['deadline']}\n"
         f"Trạng thái: {item['status']}\n{item['link']}",
     )
@@ -219,8 +220,12 @@ def delivery_message(item):
 
 def deliver_due(store, owner=None, event_key=None):
     config = get_config(store)
+    generation = store.get("config_generation", "0")
     attempted = sent = failed = 0
     for key, channel, address, item, attempts in store.due_deliveries(event_key=event_key):
+        control = store.get_many(("notifications_enabled", "config_generation"))
+        if control.get("notifications_enabled") != "1" or control.get("config_generation", "0") != generation:
+            break
         if owner and not store.renew_lease(owner):
             break
         if not store.subscriber_enabled(channel, address):
@@ -249,8 +254,7 @@ def queue_pending_notifications(store, generation, owner):
             break
         if owner and not store.renew_lease(owner):
             break
-        store.queue_subscriber_deliveries(notification["key"], notification["item"])
-        store.notification_sent(notification["key"])
+        store.queue_subscriber_deliveries(notification["key"], notification["item"], generation=generation, owner=owner)
 
 
 def ingest_snapshot(items, backfill_key=None):
@@ -300,7 +304,9 @@ def ingest_snapshot(items, backfill_key=None):
 def deliver_pending(store=None):
     """Retry queued recipients even when IUH cannot be reached."""
     store = store or Store()
-    if not store.due_deliveries():
+    if store.get("notifications_enabled", "0") != "1":
+        return {"status": "paused", "attempted": 0, "sent": 0, "failed": 0}
+    if not store.due_deliveries() and not store.pending_notifications():
         return {"status": "checked", "attempted": 0, "sent": 0, "failed": 0}
     if not LOCK.acquire(blocking=False):
         return {"status": "busy", "attempted": 0, "sent": 0, "failed": 0}
@@ -310,6 +316,7 @@ def deliver_pending(store=None):
         acquired = store.acquire_lease(owner)
         if not acquired:
             return {"status": "busy", "attempted": 0, "sent": 0, "failed": 0}
+        queue_pending_notifications(store, store.get("config_generation", "0"), owner)
         return {"status": "checked", **deliver_due(store, owner=owner)}
     finally:
         try:

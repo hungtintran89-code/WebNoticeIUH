@@ -221,6 +221,8 @@ def watcher_status():
         "monitoring_enabled": state.get("notifications_enabled") == "1",
         "events": events,
         "seen": seen,
+        "notification_outbox": store.notification_counts(),
+        "event_notifications": store.event_notification_summary(),
         "active_recipients": {"email": recipients.get("email", 0), "telegram": recipients.get("telegram", 0)},
         "deliveries": deliveries,
         "last_test_broadcast": {

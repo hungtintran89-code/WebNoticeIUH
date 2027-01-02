@@ -121,11 +121,12 @@ Muốn kiểm tra luồng hoạt động mới mà không truy cập cổng trư
 .\.venv\Scripts\python.exe tools\simulate_activity.py
 ```
 
-Script này tạo SQLite tạm, trang IUH và người nhận giả; nó xác nhận mốc đầu, phát một hoạt động mới tới 2 Email và 2 Telegram giả, rồi quét lại để kiểm tra không gửi trùng. Smoke check cho các luồng đăng ký và gửi giả:
+Script này tạo SQLite tạm, trang IUH và người nhận giả; nó xác nhận bài ở lần đọc đầu cũng được gửi, phát một hoạt động mới tới 2 Email và 2 Telegram giả, rồi quét lại để kiểm tra không gửi trùng. Smoke check cho các luồng đăng ký và gửi giả:
 
 ```powershell
 .\.venv\Scripts\python.exe tools\smoke_check.py
 .\.venv\Scripts\python.exe tools\check_collector.py
+.\.venv\Scripts\python.exe tools\check_delivery_outbox.py
 ```
 
 Quản trị viên có thể xem trước một đợt thử thật trên Render bằng `tools/send_test_broadcast.py --url https://webnoticeiuh.onrender.com`. Chỉ khi thêm `--send`, công cụ mới gửi một tin ghi rõ **[THỬ NGHIỆM]** tới mọi người đang bật nhận; `CRON_SECRET` local phải trùng Render. Server giới hạn một đợt mỗi giờ. Tin thử nằm trong `deliveries`, **không** tạo hoạt động IUH trong `events` hoặc `seen`.
@@ -136,6 +137,16 @@ CI trong [`.github/workflows/ci.yml`](.github/workflows/ci.yml) chạy một job
 
 Database lưu cấu hình worker đã mã hóa (`settings`), hoạt động và mốc đã gặp (`events`, `seen`), trạng thái nhận tin (`subscribers`), mã email dạng băm có hạn dùng (`email_challenges`) và hàng gửi (`deliveries`). Không commit `.env`, database local, mật khẩu, API key hoặc bot token.
 
+Mỗi bài được lưu cùng việc cần gửi trong `notification_outbox`, bằng cùng một transaction. Lần quét đầu cũng tạo việc gửi; `seen` chỉ chống lưu trùng, không quyết định bài đã gửi. Worker có thể tiếp tục từ database sau restart hoặc khi IUH mất kết nối. Việc tạo hàng gửi cho từng người và chuyển trạng thái `pending → queued` cũng nằm trong cùng một transaction.
+
+Trạng thái bài: `pending` chờ tạo hàng gửi; `queued` còn người chưa gửi thành công; `sent` mọi người còn nhận tin đã được nhà cung cấp chấp nhận; `cancelled` mọi lượt đều bị hủy do người nhận hủy đăng ký. Người gửi lỗi được thử lại với backoff; người đã gửi thành công không được xếp lại trong các lần xử lý bình thường. Danh sách người nhận cố định khi tạo hàng gửi; người đăng ký sau không tự nhận lại các bài đã xử lý. Khi chưa có người nhận, bài vẫn chờ. Tạm dừng không xóa hàng gửi.
+
+Quản trị viên xem cột boolean `sent` trong view **`event_delivery_status`**; cột này được tính từ trạng thái hàng gửi, tránh hai cờ độc lập lệch nhau. `GET /api/status` có khóa bổ sung `notification_outbox` và `event_notifications` (tối đa 50 bài), gồm trạng thái và số lượt sent/pending/cancelled, không chứa địa chỉ người nhận.
+
+Khi triển khai bản nâng cấp, migration một lần khôi phục việc gửi cho bài đã lưu nhưng từng bị bỏ qua bởi quy tắc mốc ban đầu, đồng thời sửa các cờ sent cũ còn lượt chưa gửi. Bài khôi phục được ghi nhãn **[GỬI BÙ]**. Vì migration có thể tạo thông báo thật cho người đang bật nhận, cần xem trước các bài và phạm vi nhận trước khi áp dụng production. Không xóa `seen`, receipts hoặc chạy lại migration để thử gửi lại.
+
 OCR có thể đọc sai CAPTCHA; worker giới hạn số lần thử và thử lại ở chu kỳ sau. Nếu IUH không thể truy cập từ nơi chạy worker, hệ thống không có hoạt động mới để phát dù người dùng vẫn đăng ký được. Trạng thái `sent` của hàng gửi nghĩa là nhà cung cấp đã chấp nhận yêu cầu, chưa xác nhận người nhận đã mở tin; một tin có thể lặp nếu kết nối mất sau khi nhà cung cấp nhận nhưng trước khi database ghi nhận kết quả.
+
+Hàng đợi bảo vệ bài đã thu thập thành công. Nó không khôi phục được bài xuất hiện rồi bị IUH gỡ giữa hai lần quét, không bảo đảm Email vào Inbox, và không tạo cam kết 24/7 cho compute Free.
 
 Tài liệu tiếp theo: [ý tưởng chính](Y_TUONG_CHINH.md) · [việc cần làm](TASKS.md) · [tiến độ](PROGRESS.md) · [ghi chú bảo mật](SECURITY_NOTES.md).

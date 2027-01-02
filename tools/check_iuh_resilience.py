@@ -210,6 +210,8 @@ class NetworkChecks(unittest.TestCase):
             with patch("watcher.requests.Session", return_value=session), patch.object(session, "get") as get, patch("watcher.send_email") as send, patch("watcher.login") as login, patch("watcher.time.sleep"):
                 get.return_value = response(200, page([1]))
                 self.assertEqual(watcher.tick()["status"], "baseline")
+                self.assertEqual(send.call_count, 1)
+                send.reset_mock()
                 get.side_effect = requests.ConnectTimeout()
                 self.assertFalse(watcher.tick()["ok"])
                 self.assertEqual(store.seen_count(), 1)
@@ -223,7 +225,7 @@ class NetworkChecks(unittest.TestCase):
                 self.assertEqual(store.seen_count(), 2)
                 self.assertEqual(len(store.due_deliveries()), 0)  # Retry is delayed.
                 with store.connect() as db:
-                    self.assertEqual(db.execute("SELECT status FROM deliveries").fetchone()[0], "pending")
+                    self.assertEqual(db.execute("SELECT COUNT(*) FROM deliveries WHERE status='pending'").fetchone()[0], 1)
                     db.execute("UPDATE deliveries SET next_attempt=0")
                 send.side_effect = None
                 self.assertEqual(watcher.deliver_pending()["sent"], 1)

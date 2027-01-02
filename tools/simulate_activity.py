@@ -89,10 +89,10 @@ def main():
         }
         print(json.dumps(result), flush=True)
         if not (
-            first.get("status") == "baseline" and first.get("sent") == 0
+            first.get("status") == "baseline" and first.get("sent") == 4
             and second.get("status") == "checked" and second.get("sent") == 4
             and repeated.get("sent") == 0 and events == 2 and store.seen_count() == 2
-            and deliveries == {"sent": 4} and email.call_count == 2 and telegram.call_count == 2
+            and deliveries == {"sent": 8} and email.call_count == 4 and telegram.call_count == 4
         ):
             raise SystemExit("Simulation failed")
 
