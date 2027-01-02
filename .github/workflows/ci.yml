@@ -46,3 +46,5 @@ jobs:
         run: python tools/check_collector.py
       - name: Check adverse network conditions and recovery
         run: python tools/check_iuh_resilience.py
+      - name: Check hosted collector isolation, authentication and recovery
+        run: python tools/check_collector_service.py

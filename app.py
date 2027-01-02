@@ -196,6 +196,7 @@ def watcher_status():
         recipients = dict(db.execute("SELECT channel,COUNT(*) FROM subscribers WHERE enabled=1 GROUP BY channel").fetchall())
         deliveries = dict(db.execute("SELECT status,COUNT(*) FROM deliveries GROUP BY status").fetchall())
     return jsonify({
+        "scan_mode": os.getenv("IUH_SCAN_MODE", "direct").strip().lower(),
         "worker_heartbeat_age_seconds": heartbeat_age,
         "last_check": state.get("last_check"),
         "last_success": state.get("last_success"),

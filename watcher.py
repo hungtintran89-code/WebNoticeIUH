@@ -273,6 +273,7 @@ def ingest_snapshot(items, backfill_key=None):
         applied = store.apply_snapshot(items, config.get("username", "worker"), generation, owner=owner)
         if applied is None:
             return {"ok": False, "status": "superseded"}
+        store.put_many({"consecutive_fetch_failures": "0", "next_check": ""})
         backfill_queued = bool(backfill_key and store.queue_existing_event_once(backfill_key))
         queue_pending_notifications(store, generation, owner)
         delivery = deliver_due(store, owner=owner)
