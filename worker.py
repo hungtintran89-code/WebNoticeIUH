@@ -96,7 +96,7 @@ def run_loop():
                 last_bot_poll = now
             if now - last_delivery_poll >= 15:
                 try:
-                    delivery = deliver_pending()
+                    delivery = deliver_pending(store=store)
                     if delivery["attempted"]:
                         print({"component": "deliveries", "sent": delivery["sent"], "failed": delivery["failed"]}, flush=True)
                 except Exception as exc:

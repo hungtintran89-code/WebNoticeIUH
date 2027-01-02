@@ -193,6 +193,17 @@ class HostedCollectorChecks(unittest.TestCase):
         finally:
             release.set()
 
+    def test_empty_delivery_queue_does_not_block_snapshot_ingestion(self):
+        import watcher
+
+        store = MagicMock()
+        store.due_deliveries.return_value = []
+        with patch("watcher.LOCK") as lock:
+            result = watcher.deliver_pending(store=store)
+        self.assertEqual(result["attempted"], 0)
+        lock.acquire.assert_not_called()
+        store.acquire_lease.assert_not_called()
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

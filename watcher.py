@@ -297,15 +297,16 @@ def ingest_snapshot(items, backfill_key=None):
             LOCK.release()
 
 
-def deliver_pending():
+def deliver_pending(store=None):
     """Retry queued recipients even when IUH cannot be reached."""
+    store = store or Store()
+    if not store.due_deliveries():
+        return {"status": "checked", "attempted": 0, "sent": 0, "failed": 0}
     if not LOCK.acquire(blocking=False):
         return {"status": "busy", "attempted": 0, "sent": 0, "failed": 0}
-    store = None
     owner = uuid.uuid4().hex
     acquired = False
     try:
-        store = Store()
         acquired = store.acquire_lease(owner)
         if not acquired:
             return {"status": "busy", "attempted": 0, "sent": 0, "failed": 0}
