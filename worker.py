@@ -1,6 +1,8 @@
 """A single-process background runner; database leases coordinate other runners."""
 
 import os
+import queue
+import random
 import threading
 import time
 
@@ -18,6 +20,15 @@ def poll_seconds():
         return 60
 
 
+def next_scan_delay(result, failures):
+    if result.get("status") in {"IUH_HTTP_403", "IUH_HTTP_429"}:
+        return 900
+    if result.get("ok"):
+        return poll_seconds()
+    ceiling = min(900, poll_seconds() * (2 ** min(failures, 4)))
+    return ceiling + random.uniform(0, min(30, ceiling / 10))
+
+
 def wake():
     _wake.set()
 
@@ -33,9 +44,26 @@ def run_loop():
     last_heartbeat = 0
     last_bot_poll = 0
     last_delivery_poll = 0
+    scan_thread = None
+    results = queue.SimpleQueue()
+    failures = 0
+
+    def scan(manual):
+        try:
+            results.put(tick(manual=manual))
+        except Exception as exc:
+            results.put({"ok": False, "status": type(exc).__name__})
+
     while not _stop.is_set():
         try:
             now = time.time()
+            if not results.empty():
+                result = results.get_nowait()
+                failures = 0 if result.get("ok") else failures + 1
+                delay = next_scan_delay(result, failures)
+                next_due = time.monotonic() + delay
+                store.put_many({"consecutive_fetch_failures": str(failures), "next_check": str(now + delay)})
+                print({"component": "watcher", "ok": result["ok"], "status": result["status"]}, flush=True)
             if now - last_heartbeat >= 10:
                 store.put("worker_heartbeat", str(now))
                 last_heartbeat = now
@@ -62,12 +90,12 @@ def run_loop():
             # A reachable collector can feed snapshots while this worker still
             # polls Telegram and retries Email/Telegram deliveries on Render.
             direct_scan = os.getenv("IUH_SCAN_MODE", "direct").strip().lower() != "collector"
-            if manual or (enabled and direct_scan and now >= next_due):
+            scanning = scan_thread is not None and scan_thread.is_alive()
+            if not scanning and (manual or (enabled and direct_scan and time.monotonic() >= next_due)):
                 if manual:
                     store.put("manual_check_requested", "0")
-                result = tick(manual=manual)
-                print({"component": "watcher", "ok": result["ok"], "status": result["status"]}, flush=True)
-                next_due = time.time() + poll_seconds()
+                scan_thread = threading.Thread(target=scan, args=(manual,), name="iuh-fetch", daemon=True)
+                scan_thread.start()
             elif not enabled:
                 next_due = 0
         except Exception as exc:
