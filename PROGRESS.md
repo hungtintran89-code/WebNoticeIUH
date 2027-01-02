@@ -8,7 +8,8 @@
 - Nhánh `fix/remote-iuh-collector`: thêm API snapshot có `X-Cron-Secret`, công cụ `tools/collect_iuh.py` chạy trên máy truy cập được IUH, và bù một key đã thấy trên trang đúng một lần. Worker Render có `IUH_SCAN_MODE=collector` để vẫn xử lý Telegram/gửi tin nhưng bỏ quét IUH trực tiếp. Không đổi sơ đồ người đăng ký Supabase.
 - Kiểm thử offline `tools/check_collector.py` đạt: chặn thiếu khóa/link ngoài, tạo mốc, gửi bù một lần cho Email + Telegram giả, gửi bài mới kế tiếp và lưu `events`/`seen`/`deliveries`. `tools/smoke_check.py` và `tools/simulate_activity.py` đạt. Công cụ mới đọc IUH thật ở chế độ xem trước, thấy đúng 2 bài; chưa đẩy snapshot hay gửi tin thật vì Render chưa triển khai API mới.
 - Bộ `tools/run_tests.py` cũ hiện có 7 failures, 23 errors do nhiều kiểm thử còn dựa vào giao diện/admin và cách lưu cũ; không phải cổng CI hiện tại. Cần dọn sau, không dùng kết quả đó để khẳng định luồng mới lỗi.
-- Việc còn lại: push nhánh, CI, triển khai vào Render, đặt `IUH_SCAN_MODE=collector`, chạy lệnh bù key một lần và chạy collector định kỳ trên máy truy cập được IUH; sau đó đối chiếu `/api/status` và tin nhận thực tế.
+- Đã push 6 commit lên nhánh `fix/remote-iuh-collector` và tạo draft PR [#11](https://github.com/hungtintran89-code/WebNoticeIUH/pull/11). GitHub job `ci` của commit `aa677bf` đã hoàn tất thành công; kiểm thử local `check_repository.py`, compile, `check_collector.py`, `smoke_check.py`, `simulate_activity.py` cũng đạt.
+- Việc còn lại: triển khai PR vào Render, đặt `IUH_SCAN_MODE=collector`, chạy lệnh bù key một lần và chạy collector định kỳ trên máy truy cập được IUH; sau đó đối chiếu `/api/status` và tin nhận thực tế. Chưa gửi thông báo bài IUH mới cho người dùng production tại thời điểm này.
 
 ## 01/01/2027: viết lại README cho người dùng và người triển khai
 
