@@ -185,7 +185,7 @@ def test_broadcast():
 @app.get("/api/status")
 def watcher_status():
     require_cron_secret()
-    state = store.get_many(("worker_heartbeat", "last_check", "last_success", "last_error", "last_error_phase", "notifications_enabled", "test_broadcast_last", "test_broadcast_key"))
+    state = store.get_many(("worker_heartbeat", "last_check", "last_success", "last_error", "last_error_phase", "notifications_enabled", "test_broadcast_last", "test_broadcast_key", "consecutive_fetch_failures", "next_check"))
     try:
         heartbeat_age = max(0, round(time.time() - float(state["worker_heartbeat"])))
     except (KeyError, TypeError, ValueError):
@@ -201,6 +201,8 @@ def watcher_status():
         "last_success": state.get("last_success"),
         "last_error": state.get("last_error"),
         "last_error_phase": state.get("last_error_phase"),
+        "consecutive_fetch_failures": int(state.get("consecutive_fetch_failures", "0")),
+        "next_check": state.get("next_check"),
         "monitoring_enabled": state.get("notifications_enabled") == "1",
         "events": events,
         "seen": seen,
