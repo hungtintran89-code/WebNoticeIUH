@@ -1,5 +1,31 @@
 # Tiến độ — IUH Watch
 
+## 03/01/2027 01:55–02:00 (+07): kết nối Render và kiểm tra lại timeout
+
+- Plugin Render đã truy cập được: `list_workspaces` trả về một workspace `My Workspace`. Đã gửi câu hỏi xác nhận workspace theo hướng dẫn tham số của công cụ Render; đang chờ trả lời trước khi đọc danh sách service/log. Chưa thay đổi cấu hình hoặc deploy.
+- Đọc trực tiếp `https://webnoticeiuh.onrender.com/health` và `/api/status` thành công, HTTP 200. Heartbeat mới 5 giây, nhưng `last_success=null`, `events=0`, `seen=0`, `last_error=ConnectTimeout`, `last_error_phase=fetch_events`, `last_check=2027-01-02T17:57:24+00:00`; 7 Email và 1 Telegram đang bật. `deliveries.sent=6` thuộc đợt thử đã ghi nhận, không chứng minh đã gửi bài IUH mới.
+- Response production chưa có `consecutive_fetch_failures`/`next_check` của bản sửa mới; cần đối chiếu commit deploy trên Render để xác nhận. GitHub API trả PR #12 vẫn `open`, `draft=true`, `merged=false`, head `a5b35ff`; truy vấn main sau đó nhận HTTP 429 nên đã dừng, chưa suy đoán SHA main.
+- Probe local lúc `2027-01-02T17:59:17+00:00`: DNS/TCP/TLS đều thành công, `/login.html` HTTP 200, tổng 0,55 giây. Đây chỉ là kết quả từ local, chưa xác định nguyên nhân đường mạng Render → IUH.
+- Chạy lại `tools/check_iuh_resilience.py`: 13/13 đạt ngoài sandbox. Lần trong sandbox có 1 lỗi quyền truy cập SQLite/thư mục tạm; chạy lại không đổi code thì đạt. Không đăng nhập IUH hoặc gửi tin thật trong đợt kiểm tra này.
+- Tiếp theo: xác nhận `My Workspace`, đọc service/commit/log runtime qua plugin Render; nếu cần chạy probe trên runtime, chuẩn bị và duyệt thay đổi deploy cụ thể. Chưa kết luận timeout production đã được khắc phục.
+
+## 03/01/2027: kiểm thử mạng xấu và khả năng phục hồi
+
+- Sửa GET: thử lại có giới hạn khi ngắt kết nối hoặc HTTP 502/503/504, dừng ngay khi lỗi TLS hoặc HTTP hạn chế truy cập; không tự phát lại POST đăng nhập.
+- Thêm ngân sách giữa các thao tác một lượt quét (`IUH_CYCLE_BUDGET`, mặc định 120 giây), giới hạn timeout thao tác còn lại. Đây không phải hard deadline cho DNS/luồng dữ liệu chảy chậm; timeout của Requests là timeout không nhận dữ liệu.
+- `tools/check_iuh_resilience.py`: 13/13 kiểm thử đạt, kết nối thật chỉ tới server loopback. Phủ mất mạng rồi phục hồi, mất mạng dai dẳng dừng đúng giới hạn, ngắt kết nối, HTTP 503, TLS lỗi, HTTP 403/429 dừng ngay, hết ngân sách, POST timeout không phát lại, server phản hồi chậm thật, heartbeat/Telegram tiếp tục khi scan chậm, dữ liệu và hàng gửi không mất qua gián đoạn.
+- Worker quét IUH trong thread riêng; giãn lịch thất bại từ 120 giây tới khoảng 15 phút và trở lại chu kỳ thường sau khi thành công. `/api/status` thêm số lỗi liên tiếp và lịch quét tiếp theo. Chưa tách lease gửi tin khỏi lease quét.
+- Smoke/collector/simulate hiện có đều đạt. Đọc IUH thật bằng tài khoản worker 3/3 lượt thành công (2,1; 2,4; 1,1 giây), thấy 2 bài. Không gửi tin thật.
+- Đọc trạng thái Render thật vẫn `ConnectTimeout`, `fetch_events`, `events=0`, `seen=0`, 7 Email + 1 Telegram đang bật. Bản sửa chưa deploy tại thời điểm kiểm tra. Đã đề nghị kết nối Render để đọc log/triển khai, chưa có quyền quản trị Render hoặc xác nhận kết nối plugin; chưa khẳng định lỗi mạng production hết.
+- Phát hiện PR #11 đã merge commit `099c3c9` vào main trước các commit chẩn đoán/retry mới, nên các commit sau không có CI PR. Đã tạo nhánh `fix/iuh-network-recovery` từ main mới và chuyển đủ các commit tiếp nối sang; cần dùng PR mới cho phần sửa mạng xấu, không dựa vào CI cũ của #11.
+- Đã tạo draft PR [#12](https://github.com/hungtintran89-code/WebNoticeIUH/pull/12). Job `ci` của commit `97597b4` đạt trên GitHub, bao gồm 13 kiểm thử mạng xấu mới: https://github.com/hungtintran89-code/WebNoticeIUH/actions/runs/53334684473 . Anh trả lời chưa kết nối được Render và cần hướng dẫn; đã hướng dẫn luồng Connect → đăng nhập Render → Authorize. Đang chờ quyền truy cập runtime để tiếp tục chẩn đoán, không coi CI xanh là đã khắc phục đường mạng production.
+
+## 03/01/2027: hướng xử lý lâu dài lỗi mạng
+
+- Theo yêu cầu không phụ thuộc máy local, thêm `NETWORK_RECOVERY.md`: kiểm tra DNS/TCP/TLS/HTTP ngay trên runtime Render, nhờ hỗ trợ xử lý đường mạng nếu lỗi, rồi chọn backend luôn bật. Nâng compute tránh ngủ nhưng không bảo đảm chữa lỗi kết nối tới IUH.
+- `tools/diagnose_iuh_network.py` không đăng nhập, không dùng secret, không gửi tin. Chạy local 3/3 lượt đạt, HTTP 200; tổng mỗi lượt khoảng 0,49–1,17 giây. Chưa chạy được script này trên runtime Render vì bản code mới chưa deploy và gói Free không có Shell. Hướng dẫn có Start Command tạm để ghi kết quả vào Logs khi deploy.
+- Chưa thay đổi host, mua compute, cấu hình production hoặc triển khai. Hướng ưu tiên là mạng Render hoạt động + compute luôn bật; nếu không khắc phục được, chuyển backend sang máy chủ đã kiểm tra mạng và quyền truy cập. Collector local trong PR vẫn chỉ là phương án dự phòng.
+
 ## 03/01/2027: điều tra bài mới không được gửi
 
 - Trên Render, `/api/status` cho thấy worker còn heartbeat, 7 Email và 1 Telegram đang bật, nhưng `last_success` trống, `events=0`, `seen=0`, lỗi `ConnectTimeout` tại `fetch_events`. Gọi `/api/tick` thật trả HTTP 503 `ConnectTimeout`; không có hàng gửi nào được tạo từ hoạt động IUH.
