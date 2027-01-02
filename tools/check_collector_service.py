@@ -198,6 +198,8 @@ class HostedCollectorChecks(unittest.TestCase):
 
         store = MagicMock()
         store.due_deliveries.return_value = []
+        store.pending_notifications.return_value = []
+        store.get.side_effect = lambda key, default=None: "1" if key == "notifications_enabled" else default
         with patch("watcher.LOCK") as lock:
             result = watcher.deliver_pending(store=store)
         self.assertEqual(result["attempted"], 0)

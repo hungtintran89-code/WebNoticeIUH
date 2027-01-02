@@ -81,12 +81,13 @@ def main():
         second = {"key": "activity-2", "title": "New activity", "points": "2", "deadline": "07-01-2027", "status": "Còn chỗ", "link": "https://doantn.iuh.edu.vn/"}
         if not store.apply_snapshot([first], "worker", generation)["baseline_created"]:
             raise RuntimeError("Initial IUH snapshot was not saved as baseline")
-        if store.pending_notifications():
-            raise RuntimeError("Initial IUH snapshot generated an old notice")
+        if len(store.pending_notifications()) != 1:
+            raise RuntimeError("Initial IUH snapshot was not queued durably")
         store.apply_snapshot([first, second], "worker", generation)
         pending = store.pending_notifications()
-        if len(pending) != 1 or pending[0]["key"] != second["key"]:
+        if {item["key"] for item in pending} != {first["key"], second["key"]}:
             raise RuntimeError("New IUH activity was not queued once")
+        store.queue_subscriber_deliveries(first["key"], first)
         store.queue_subscriber_deliveries(second["key"], second)
         recipients = {(channel, recipient) for _, channel, recipient, _, _ in store.due_deliveries()}
         if recipients != {("email", address), ("telegram", "111"), ("telegram", "222")}:
@@ -108,7 +109,7 @@ def main():
         from watcher import deliver_pending
         with patch("watcher.requests.Session") as school, patch("watcher.telegram_send") as queued_telegram, patch("watcher.send_email"):
             queued_result = deliver_pending()
-        if queued_result["sent"] != 2 or queued_telegram.call_count != 2:
+        if queued_result["sent"] != 4 or queued_telegram.call_count != 4:
             raise RuntimeError("Queued deliveries could not be sent without an IUH scan")
         school.assert_not_called()
         from telegram_bot import poll_commands
