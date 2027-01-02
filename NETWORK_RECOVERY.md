@@ -48,6 +48,7 @@ Có thể giữ web/Supabase/Email/Telegram ở service hiện tại và chạy 
 - Backend đặt `IUH_SCAN_MODE=collector`, `IUH_COLLECTOR_URL` là HTTPS origin của service quét. Worker kiểm tra health bộ quét mỗi 5 phút trong thread riêng; bộ quét đẩy snapshot mỗi phút. API ingestion hiện có lưu dữ liệu và gửi thông báo, giữ quy tắc lần đầu chỉ tạo mốc.
 - `POST /api/tick` có khóa trên backend chuyển yêu cầu sang collector và trả HTTP 202 `requested`; theo dõi `last_success` để biết lượt đọc đã hoàn tất. Không chạy lại đường mạng Singapore khi đang ở chế độ collector.
 - Bộ quét giữ cookie IUH trong bộ nhớ, có ngân sách mỗi lượt, backoff khi lỗi và cooldown đăng nhập. Dùng Session riêng cho IUH và backend, không gửi khóa ingestion theo redirect. Không tự gửi bù bài cũ.
+- Nếu backend trả `409 busy` vì lease gửi tin, bộ quét thử đẩy lại cùng snapshot tối đa 5 lần trong ngân sách lượt hiện tại (chờ 2, 4, 8, 10, 10 giây). Không đọc lại trang hay đăng nhập IUH; `superseded` và các lỗi 409 khác không được thử lại theo cách này.
 
 Hai web service Free dùng chung hạn mức giờ của workspace. Ping/health không tạo SLA và không bỏ được giới hạn giờ miễn phí. Cần dự trù compute trả phí hoặc chuyển toàn bộ backend sang Oregon với cấu hình production đầy đủ để tránh chạy hai instance; không mua gói khi chưa được người dùng đồng ý.
 
