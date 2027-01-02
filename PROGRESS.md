@@ -8,6 +8,7 @@
 - Worker quét IUH trong thread riêng; giãn lịch thất bại từ 120 giây tới khoảng 15 phút và trở lại chu kỳ thường sau khi thành công. `/api/status` thêm số lỗi liên tiếp và lịch quét tiếp theo. Chưa tách lease gửi tin khỏi lease quét.
 - Smoke/collector/simulate hiện có đều đạt. Đọc IUH thật bằng tài khoản worker 3/3 lượt thành công (2,1; 2,4; 1,1 giây), thấy 2 bài. Không gửi tin thật.
 - Đọc trạng thái Render thật vẫn `ConnectTimeout`, `fetch_events`, `events=0`, `seen=0`, 7 Email + 1 Telegram đang bật. Bản sửa chưa deploy tại thời điểm kiểm tra. Đã đề nghị kết nối Render để đọc log/triển khai, chưa có quyền quản trị Render hoặc xác nhận kết nối plugin; chưa khẳng định lỗi mạng production hết.
+- Phát hiện PR #11 đã merge commit `099c3c9` vào main trước các commit chẩn đoán/retry mới, nên các commit sau không có CI PR. Đã tạo nhánh `fix/iuh-network-recovery` từ main mới và chuyển đủ các commit tiếp nối sang; cần dùng PR mới cho phần sửa mạng xấu, không dựa vào CI cũ của #11.
 
 ## 03/01/2027: hướng xử lý lâu dài lỗi mạng
 
