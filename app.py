@@ -5,6 +5,7 @@ import os
 import re
 import time
 from functools import wraps
+from urllib.parse import urlparse
 
 from dotenv import load_dotenv
 from flask import Flask, abort, flash, redirect, render_template, request, session, url_for, jsonify
@@ -13,7 +14,7 @@ from configuration import bootstrap_from_env
 from email_api import send_email
 from store import Store
 from telegram_bot import bot_username
-from watcher import broadcast_test, tick
+from watcher import broadcast_test, ingest_snapshot, tick
 
 load_dotenv()
 for name in ("APP_SECRET_KEY", "DATA_ENCRYPTION_KEY", "CRON_SECRET"):
@@ -25,6 +26,7 @@ if os.getenv("REQUIRE_DATABASE_URL") == "1" and not os.getenv("DATABASE_URL"):
 app = Flask(__name__)
 app.secret_key = os.environ["APP_SECRET_KEY"]
 app.config.update(SESSION_COOKIE_HTTPONLY=True, SESSION_COOKIE_SAMESITE="Lax", SESSION_COOKIE_SECURE=os.getenv("COOKIE_SECURE") == "1")
+app.config["MAX_CONTENT_LENGTH"] = 256 * 1024
 store = Store()
 
 
@@ -40,7 +42,7 @@ app.jinja_env.globals["csrf"] = csrf
 
 @app.before_request
 def protect_post():
-    if request.method == "POST" and request.endpoint not in {"scheduled_tick", "test_broadcast"}:
+    if request.method == "POST" and request.endpoint not in {"scheduled_tick", "test_broadcast", "collector_snapshot"}:
         supplied = request.form.get("csrf", "")
         expected = session.get("csrf", "")
         if not expected or not hmac.compare_digest(supplied.encode(), expected.encode()):
@@ -134,6 +136,40 @@ def scheduled_tick():
     require_cron_secret()
     result = tick()
     return jsonify(result), (200 if result["ok"] else 503)
+
+
+@app.post("/api/ingest-snapshot")
+def collector_snapshot():
+    require_cron_secret()
+    body = request.get_json(silent=True)
+    if not isinstance(body, dict) or not isinstance(body.get("items"), list):
+        abort(400)
+    items = body["items"]
+    if not 1 <= len(items) <= 100:
+        abort(400)
+    keys = set()
+    for item in items:
+        if not isinstance(item, dict):
+            abort(400)
+        limits = {"key": 250, "title": 500, "term": 100, "points": 100, "deadline": 100, "status": 150, "link": 500, "details": 15000}
+        for name, limit in limits.items():
+            value = item.get(name, "")
+            if not isinstance(value, str) or len(value) > limit or (name in {"key", "title", "link"} and not value.strip()):
+                abort(400)
+        links = item.get("detail_links", [])
+        if not isinstance(links, list) or len(links) > 20 or any(not isinstance(link, str) or len(link) > 500 for link in links):
+            abort(400)
+        parsed = urlparse(item["link"])
+        if parsed.scheme != "https" or parsed.netloc != "doantn.iuh.edu.vn" or parsed.path != "/doanvien.html":
+            abort(400)
+        if item["key"] in keys:
+            abort(400)
+        keys.add(item["key"])
+    backfill_key = body.get("backfill_key")
+    if backfill_key is not None and (not isinstance(backfill_key, str) or backfill_key not in keys or body.get("confirm") != "BACKFILL_ONE_IUH_EVENT"):
+        abort(400)
+    result = ingest_snapshot(items, backfill_key=backfill_key)
+    return jsonify(result), (200 if result["ok"] else 409 if result["status"] in {"busy", "superseded"} else 503)
 
 
 @app.post("/api/test-broadcast")

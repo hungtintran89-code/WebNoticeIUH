@@ -214,6 +214,62 @@ def deliver_due(store, owner=None, event_key=None):
     return {"attempted": attempted, "sent": sent, "failed": failed}
 
 
+def queue_pending_notifications(store, generation, owner):
+    for notification in store.pending_notifications():
+        if (
+            store.get("notifications_enabled", "0") != "1"
+            or store.get("config_generation", "0") != generation
+        ):
+            break
+        if owner and not store.renew_lease(owner):
+            break
+        store.queue_subscriber_deliveries(notification["key"], notification["item"])
+        store.notification_sent(notification["key"])
+
+
+def ingest_snapshot(items, backfill_key=None):
+    """Save a verified collector snapshot on the server that owns the subscribers."""
+    if not LOCK.acquire(blocking=False):
+        return {"ok": False, "status": "busy"}
+    store = None
+    owner = uuid.uuid4().hex
+    acquired = False
+    try:
+        store = Store()
+        acquired = store.acquire_lease(owner)
+        if not acquired:
+            return {"ok": False, "status": "busy"}
+        if store.get("notifications_enabled", "0") != "1":
+            return {"ok": False, "status": "paused"}
+        generation = store.get("config_generation", "0")
+        config = get_config(store)
+        store.put("last_check", utc_now())
+        applied = store.apply_snapshot(items, config.get("username", "worker"), generation, owner=owner)
+        if applied is None:
+            return {"ok": False, "status": "superseded"}
+        backfill_queued = bool(backfill_key and store.queue_existing_event_once(backfill_key))
+        queue_pending_notifications(store, generation, owner)
+        delivery = deliver_due(store, owner=owner)
+        return {
+            "ok": True,
+            "status": "baseline" if applied["baseline_created"] else "checked",
+            "count": len(items),
+            "new_queued": applied["queued"],
+            "backfill_queued": backfill_queued,
+            **delivery,
+        }
+    except Exception as exc:
+        if store is not None:
+            store.put_many({"last_error": type(exc).__name__, "last_error_phase": "ingest_snapshot"})
+        return {"ok": False, "status": type(exc).__name__}
+    finally:
+        try:
+            if store is not None and acquired:
+                store.release_lease(owner)
+        finally:
+            LOCK.release()
+
+
 def deliver_pending():
     """Retry queued recipients even when IUH cannot be reached."""
     if not LOCK.acquire(blocking=False):
@@ -351,16 +407,7 @@ def _tick(store=None, manual=False, owner=None):
         if applied is None:
             return {"ok": True, "status": "superseded"}
         phase = "send_notifications"
-        for notification in store.pending_notifications():
-            if (
-                store.get("notifications_enabled", "0") != "1"
-                or store.get("config_generation", "0") != generation
-            ):
-                break
-            if owner and not store.renew_lease(owner):
-                break
-            store.queue_subscriber_deliveries(notification["key"], notification["item"])
-            store.notification_sent(notification["key"])
+        queue_pending_notifications(store, generation, owner)
         sent = deliver_due(store, owner=owner)["sent"]
         status = "baseline" if applied["baseline_created"] else "checked" if enabled else "preview"
         return {"ok": True, "status": status, "count": len(items), "sent": sent}
