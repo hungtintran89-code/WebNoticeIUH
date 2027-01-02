@@ -1,5 +1,11 @@
 # Tiến độ — IUH Watch
 
+## 03/01/2027: hướng xử lý lâu dài lỗi mạng
+
+- Theo yêu cầu không phụ thuộc máy local, thêm `NETWORK_RECOVERY.md`: kiểm tra DNS/TCP/TLS/HTTP ngay trên runtime Render, nhờ hỗ trợ xử lý đường mạng nếu lỗi, rồi chọn backend luôn bật. Nâng compute tránh ngủ nhưng không bảo đảm chữa lỗi kết nối tới IUH.
+- `tools/diagnose_iuh_network.py` không đăng nhập, không dùng secret, không gửi tin. Chạy local 3/3 lượt đạt, HTTP 200; tổng mỗi lượt khoảng 0,49–1,17 giây. Chưa chạy được script này trên runtime Render vì bản code mới chưa deploy và gói Free không có Shell. Hướng dẫn có Start Command tạm để ghi kết quả vào Logs khi deploy.
+- Chưa thay đổi host, mua compute, cấu hình production hoặc triển khai. Hướng ưu tiên là mạng Render hoạt động + compute luôn bật; nếu không khắc phục được, chuyển backend sang máy chủ đã kiểm tra mạng và quyền truy cập. Collector local trong PR vẫn chỉ là phương án dự phòng.
+
 ## 03/01/2027: điều tra bài mới không được gửi
 
 - Trên Render, `/api/status` cho thấy worker còn heartbeat, 7 Email và 1 Telegram đang bật, nhưng `last_success` trống, `events=0`, `seen=0`, lỗi `ConnectTimeout` tại `fetch_events`. Gọi `/api/tick` thật trả HTTP 503 `ConnectTimeout`; không có hàng gửi nào được tạo từ hoạt động IUH.

@@ -106,6 +106,8 @@ Nếu `/api/status` báo `last_error=ConnectTimeout`, `last_error_phase=fetch_ev
 
 ## Kiểm tra và xử lý sự cố
 
+Nếu cần khắc phục lâu dài lỗi kết nối và chọn cách chạy luôn bật, xem [hướng dẫn chẩn đoán mạng và triển khai ổn định](NETWORK_RECOVERY.md). Công cụ `tools/diagnose_iuh_network.py` kiểm tra DNS/TCP/TLS/HTTP ngay trên runtime host mà không dùng tài khoản IUH.
+
 | Kiểm tra | Ý nghĩa |
 | --- | --- |
 | `GET /health` trả 200 | Web đang trả lời; chưa chứng minh worker đã đọc được IUH. |
